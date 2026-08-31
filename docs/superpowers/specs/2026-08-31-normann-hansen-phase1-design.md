@@ -35,14 +35,15 @@ the UI):
   Owner Calendar/Planning, Owner Projects (list + full detail with all six
   tabs).
 - **Phase 2 (future spec)** — Owner Medarbejdere (employees) section, Owner
-  company-wide Timer (hours) section.
+  company-wide Timer (hours) section, and a minimal Owner Indstillinger
+  (settings) screen: company profile (name, CVR, address, logo) and password
+  change only. Notification preferences and language switching from the
+  mockups are dropped — irrelevant for a single-language, 7-person company.
 - **Phase 3 (future spec)** — the entire Carpenter/Employee mobile
   experience (Hjem, Kalender, Projekter, Timer).
-- **Deferred, unphased** — Owner Indstillinger (settings: company profile,
-  notifications, security, language) and Hjælp (support/help). These exist in
-  the mockups but aren't one of the five main owner sections the Master
-  Prompt calls out; they're not scheduled into a phase yet. Revisit when
-  Phase 2/3 are underway.
+- **Out of scope entirely** — Hjælp (help/support). It appears as a nav
+  link in the mockups but has no specified functionality behind it; not
+  worth building a placeholder for.
 
 ## Tech stack
 
@@ -202,8 +203,6 @@ deliberate coverage:
 
 ## Open questions / deferred decisions
 
-- Owner Indstillinger and Hjælp screens are unphased — decide where they
-  land when Phase 2 is scoped.
 - Permission enforcement is app-layer only for Phase 1 (no Postgres
   row-level security). Could be added later as defense-in-depth if desired,
   but isn't necessary given the centralized data-access layer.
