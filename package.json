@@ -11,7 +11,9 @@
     "test:watch": "dotenv -e .env.local -- vitest",
     "db:generate": "dotenv -e .env.local -- drizzle-kit generate",
     "db:migrate": "dotenv -e .env.local -- drizzle-kit migrate",
-    "db:seed": "dotenv -e .env.local -- tsx db/seed.ts"
+    "db:seed": "dotenv -e .env.local -- tsx db/seed.ts",
+    "dev:fresh": "npm run db:seed && rm -rf .next && npm run dev",
+    "reset": "npm run db:seed"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
