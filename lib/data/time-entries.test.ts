@@ -1,0 +1,95 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { deriveStatus, getTodayTeamStatus, getProjectHours } from "./time-entries";
+import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
+import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
+import { db } from "@/db";
+import { timeEntries } from "@/db/schema";
+import type { AppSession } from "./session";
+
+function ownerSession(id: number): AppSession {
+  return { user: { id, role: "owner" } };
+}
+
+describe("deriveStatus", () => {
+  const now = new Date("2026-09-07T10:00:00Z");
+
+  it("is not_started with no entries and no schedule", () => {
+    expect(deriveStatus({ now, scheduledStart: null, todayEntries: [] })).toBe("not_started");
+  });
+
+  it("is working when the latest entry is open work", () => {
+    const status = deriveStatus({
+      now,
+      scheduledStart: "07:00:00",
+      todayEntries: [{ type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: null }],
+    });
+    expect(status).toBe("working");
+  });
+
+  it("is on_break when the latest entry is open break", () => {
+    const status = deriveStatus({
+      now,
+      scheduledStart: "07:00:00",
+      todayEntries: [
+        { type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: new Date("2026-09-07T09:00:00Z") },
+        { type: "break", startedAt: new Date("2026-09-07T09:00:00Z"), endedAt: null },
+      ],
+    });
+    expect(status).toBe("on_break");
+  });
+
+  it("is finished when the latest entry is closed", () => {
+    const status = deriveStatus({
+      now,
+      scheduledStart: "07:00:00",
+      todayEntries: [{ type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: new Date("2026-09-07T09:30:00Z") }],
+    });
+    expect(status).toBe("finished");
+  });
+
+  it("is absent when scheduled more than 2 hours ago with no entries", () => {
+    const status = deriveStatus({ now, scheduledStart: "07:00:00", todayEntries: [] });
+    expect(status).toBe("absent");
+  });
+});
+
+describe("getTodayTeamStatus / getProjectHours", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+  const cleanupEntries: number[] = [];
+
+  afterEach(async () => {
+    if (cleanupEntries.length) {
+      await db.delete(timeEntries);
+      cleanupEntries.splice(0);
+    }
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("includes a carpenter with an open work entry as working, and totals project hours", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const startedAt = new Date();
+    startedAt.setHours(startedAt.getHours() - 1);
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt })
+      .returning();
+    cleanupEntries.push(entry.id);
+
+    const status = await getTodayTeamStatus(ownerSession(owner.id));
+    const row = status.find((s) => s.user.id === carpenter.id);
+    expect(row?.status).toBe("working");
+    expect(row?.currentProjectName).toBe(project.name);
+
+    const hours = await getProjectHours(ownerSession(owner.id), project.id);
+    const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
+    expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(59);
+  });
+});
