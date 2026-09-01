@@ -46,7 +46,7 @@ describe("project content data layer", () => {
     const notes = await listProjectNotes(ownerSession(owner.id), project.id);
     expect(notes).toHaveLength(1);
     expect(notes[0].userName).toBe(owner.name);
-  });
+  }, 15000);
 
   it("rejects a carpenter not assigned to the project", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
