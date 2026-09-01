@@ -1,0 +1,25 @@
+import { describe, it, expect } from "vitest";
+import { parseCreateProjectInput } from "./validation";
+
+function formDataFrom(values: Record<string, string>): FormData {
+  const fd = new FormData();
+  for (const [key, value] of Object.entries(values)) fd.set(key, value);
+  return fd;
+}
+
+describe("parseCreateProjectInput", () => {
+  it("accepts valid input", () => {
+    const result = parseCreateProjectInput(formDataFrom({ name: "Nyt tag", address: "Strandvej 42" }));
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a missing name", () => {
+    const result = parseCreateProjectInput(formDataFrom({ address: "Strandvej 42" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a missing address", () => {
+    const result = parseCreateProjectInput(formDataFrom({ name: "Nyt tag" }));
+    expect(result.success).toBe(false);
+  });
+});
