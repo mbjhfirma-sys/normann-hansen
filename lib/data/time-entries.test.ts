@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { deriveStatus, getTodayTeamStatus, getProjectHours } from "./time-entries";
+import { deriveStatus, getTodayTeamStatus, getProjectHours, getTodayTotalMinutes, getMissingRegistrations } from "./time-entries";
 import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
 import { db } from "@/db";
@@ -91,5 +91,70 @@ describe("getTodayTeamStatus / getProjectHours", () => {
     const hours = await getProjectHours(ownerSession(owner.id), project.id);
     const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
     expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(59);
+  });
+});
+
+describe("getTodayTotalMinutes", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    await db.delete(timeEntries);
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("sums minutes across today's entries, treating an open entry as ongoing", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const startedAt = new Date();
+    startedAt.setHours(startedAt.getHours() - 2);
+    await db.insert(timeEntries).values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt });
+
+    const total = await getTodayTotalMinutes(ownerSession(owner.id));
+    expect(total).toBeGreaterThanOrEqual(119);
+  });
+});
+
+describe("getMissingRegistrations", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+  const cleanupSchedule: { session: AppSession; id: number }[] = [];
+
+  afterEach(async () => {
+    for (const { session, id } of cleanupSchedule.splice(0)) await deleteScheduleEntry(session, id);
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("flags a carpenter scheduled yesterday with no time entry that day", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const session = ownerSession(owner.id);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+    const entry = await createScheduleEntry(session, {
+      projectId: project.id,
+      userId: carpenter.id,
+      date: yesterdayStr,
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+    cleanupSchedule.push({ session, id: entry.id });
+
+    const missing = await getMissingRegistrations(session);
+    expect(missing.some((m) => m.userId === carpenter.id)).toBe(true);
   });
 });

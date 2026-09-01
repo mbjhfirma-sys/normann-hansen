@@ -159,3 +159,48 @@ export async function getProjectHours(session: AppSession, projectId: number, we
   const totalMinutes = entries.reduce((sum, e) => sum + e.totalMinutes, 0);
   return { entries, totalMinutes };
 }
+
+function yesterdayDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function getTodayTotalMinutes(session: AppSession): Promise<number> {
+  requireOwner(session);
+  const today = startOfToday();
+  const todayStart = new Date(today + "T00:00:00");
+  const todayEnd = new Date(today + "T23:59:59");
+
+  const entries = await db
+    .select()
+    .from(timeEntries)
+    .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd)));
+
+  const now = new Date();
+  return entries.reduce((sum, e) => sum + ((e.endedAt ?? now).getTime() - e.startedAt.getTime()) / 60000, 0);
+}
+
+export async function getMissingRegistrations(session: AppSession) {
+  requireOwner(session);
+  const yesterday = yesterdayDate();
+
+  const scheduled = await db
+    .select({ userId: scheduleEntries.userId, userName: users.name })
+    .from(scheduleEntries)
+    .innerJoin(users, eq(scheduleEntries.userId, users.id))
+    .where(eq(scheduleEntries.date, yesterday));
+
+  const uniqueScheduled = [...new Map(scheduled.map((s) => [s.userId, s])).values()];
+  if (uniqueScheduled.length === 0) return [];
+
+  const yStart = new Date(yesterday + "T00:00:00");
+  const yEnd = new Date(yesterday + "T23:59:59");
+  const entries = await db
+    .select({ userId: timeEntries.userId })
+    .from(timeEntries)
+    .where(and(gte(timeEntries.startedAt, yStart), lte(timeEntries.startedAt, yEnd)));
+  const registeredUserIds = new Set(entries.map((e) => e.userId));
+
+  return uniqueScheduled.filter((s) => !registeredUserIds.has(s.userId));
+}
