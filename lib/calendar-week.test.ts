@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMondayOf, addWeeks } from "./calendar-week";
+import { getMondayOf, addWeeks, formatWeekLabel } from "./calendar-week";
 
 describe("getMondayOf", () => {
   it("returns the same date when given a Monday", () => {
@@ -13,6 +13,12 @@ describe("getMondayOf", () => {
   it("returns the preceding Monday when given a Sunday", () => {
     expect(getMondayOf(new Date("2026-09-13T12:00:00Z"))).toBe("2026-09-07");
   });
+
+  it("returns correct Monday near day boundary (catching timezone bug)", () => {
+    // This instant is after midnight Monday in Copenhagen (UTC+2 in summer)
+    // but must still return the same Monday, not Sunday
+    expect(getMondayOf(new Date("2026-09-06T23:00:00Z"))).toBe("2026-08-31");
+  });
 });
 
 describe("addWeeks", () => {
@@ -22,5 +28,20 @@ describe("addWeeks", () => {
 
   it("subtracts a week", () => {
     expect(addWeeks("2026-09-07", -1)).toBe("2026-08-31");
+  });
+});
+
+describe("formatWeekLabel", () => {
+  it("formats a week within the same month", () => {
+    expect(formatWeekLabel("2026-09-07")).toBe("7.–13. september");
+  });
+
+  it("formats a week crossing month boundary with both months", () => {
+    // Week of Aug 31 - Sep 6 should show both months
+    const label = formatWeekLabel("2026-08-31");
+    expect(label).toMatch(/aug/i);
+    expect(label).toMatch(/sep/i);
+    expect(label).toContain("31");
+    expect(label).toContain("6");
   });
 });
