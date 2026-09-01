@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { db } from "./index";
-import { users, projects, tasks } from "./schema";
+import { users, projects, tasks, projectPhotos, projectDocuments, projectNotes } from "./schema";
 import { hashPassword } from "@/lib/password";
 
 export async function createTestUser(overrides: Partial<{ name: string; role: "owner" | "carpenter" }> = {}) {
@@ -39,4 +39,16 @@ export async function deleteTestProject(id: number) {
 
 export async function deleteAllTasksForProject(projectId: number) {
   await db.delete(tasks).where(eq(tasks.projectId, projectId));
+}
+
+export async function deleteAllPhotosForProject(projectId: number) {
+  await db.delete(projectPhotos).where(eq(projectPhotos.projectId, projectId));
+}
+
+export async function deleteAllDocumentsForProject(projectId: number) {
+  await db.delete(projectDocuments).where(eq(projectDocuments.projectId, projectId));
+}
+
+export async function deleteAllNotesForProject(projectId: number) {
+  await db.delete(projectNotes).where(eq(projectNotes.projectId, projectId));
 }
