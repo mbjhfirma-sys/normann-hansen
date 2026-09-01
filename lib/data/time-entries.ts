@@ -5,6 +5,18 @@ import type { AppSession } from "./session";
 
 export type TeamMemberStatus = "working" | "on_break" | "not_started" | "finished" | "absent";
 
+function copenhagenMinutesSinceMidnight(date: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  return hour * 60 + minute;
+}
+
 export function deriveStatus(params: {
   now: Date;
   scheduledStart: string | null;
@@ -21,11 +33,10 @@ export function deriveStatus(params: {
   }
 
   if (scheduledStart) {
-    const [hours, minutes] = scheduledStart.split(":").map(Number);
-    const scheduledDate = new Date(now);
-    scheduledDate.setHours(hours, minutes, 0, 0);
-    const twoHoursMs = 2 * 60 * 60 * 1000;
-    if (now.getTime() - scheduledDate.getTime() > twoHoursMs) {
+    const [schedHours, schedMinutes] = scheduledStart.split(":").map(Number);
+    const scheduledMinutes = schedHours * 60 + schedMinutes;
+    const nowMinutes = copenhagenMinutesSinceMidnight(now);
+    if (nowMinutes - scheduledMinutes > 120) {
       return "absent";
     }
   }
@@ -108,11 +119,12 @@ export async function getProjectHours(session: AppSession, projectId: number, we
   }
 
   const conditions = [eq(timeEntries.projectId, projectId), eq(timeEntries.type, "work")];
+  let windowEnd: Date | undefined;
   if (weekStart) {
     const start = new Date(weekStart + "T00:00:00Z");
-    const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 7);
-    conditions.push(gte(timeEntries.startedAt, start), lte(timeEntries.startedAt, end));
+    windowEnd = new Date(start);
+    windowEnd.setUTCDate(windowEnd.getUTCDate() + 7);
+    conditions.push(gte(timeEntries.startedAt, start), lte(timeEntries.startedAt, windowEnd));
   }
 
   const rows = await db
@@ -128,8 +140,12 @@ export async function getProjectHours(session: AppSession, projectId: number, we
 
   const byUser = new Map<number, { userId: number; userName: string; totalMinutes: number }>();
   const now = new Date();
+  let cutoff = now;
+  if (windowEnd && windowEnd < now) {
+    cutoff = windowEnd;
+  }
   for (const row of rows) {
-    const endTime = row.endedAt || now;
+    const endTime = row.endedAt || cutoff;
     const minutes = (endTime.getTime() - row.startedAt.getTime()) / 60000;
     const existing = byUser.get(row.userId);
     if (existing) {
