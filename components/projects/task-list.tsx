@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { addTaskAction, cycleTaskStatusAction, moveTaskAction } from "@/app/(owner)/projekter/[id]/opgaver/actions";
 
 type TaskStatus = "not_started" | "in_progress" | "completed";
@@ -30,23 +31,36 @@ export function TaskList({ projectId, initialTasks }: { projectId: number; initi
   const [tasks, setTasks] = useState(initialTasks);
   const [newTitle, setNewTitle] = useState("");
   const [, startTransition] = useTransition();
+  const { showToast } = useToast();
 
   function handleToggle(task: Task) {
+    const previous = tasks;
     const nextStatus = NEXT_STATUS[task.status];
     setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t)));
     startTransition(async () => {
-      await cycleTaskStatusAction(projectId, task.id, nextStatus);
+      try {
+        await cycleTaskStatusAction(projectId, task.id, nextStatus);
+      } catch {
+        setTasks(previous);
+        showToast("Kunne ikke opdatere opgaven", "error");
+      }
     });
   }
 
   function handleMove(index: number, direction: -1 | 1) {
     const target = index + direction;
     if (target < 0 || target >= tasks.length) return;
+    const previous = tasks;
     const reordered = [...tasks];
     [reordered[index], reordered[target]] = [reordered[target], reordered[index]];
     setTasks(reordered);
     startTransition(async () => {
-      await moveTaskAction(projectId, reordered.map((t) => t.id));
+      try {
+        await moveTaskAction(projectId, reordered.map((t) => t.id));
+      } catch {
+        setTasks(previous);
+        showToast("Kunne ikke gemme rækkefølgen", "error");
+      }
     });
   }
 

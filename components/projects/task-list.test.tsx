@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { ToastProvider } from "@/components/ui/toast";
 import { TaskList } from "./task-list";
 
 afterEach(() => {
@@ -19,7 +20,11 @@ const tasks = [
 
 describe("TaskList", () => {
   it("cycles a task's status icon forward when clicked", () => {
-    render(<TaskList projectId={1} initialTasks={tasks} />);
+    render(
+      <ToastProvider>
+        <TaskList projectId={1} initialTasks={tasks} />
+      </ToastProvider>
+    );
     const toggle = screen.getByLabelText("Skift status for Demonter tag");
     expect(toggle.querySelector(".material-symbols-outlined")?.textContent).toBe("radio_button_unchecked");
     fireEvent.click(toggle);
@@ -27,7 +32,11 @@ describe("TaskList", () => {
   });
 
   it("disables moving the first task up and the last task down", () => {
-    render(<TaskList projectId={1} initialTasks={tasks} />);
+    render(
+      <ToastProvider>
+        <TaskList projectId={1} initialTasks={tasks} />
+      </ToastProvider>
+    );
     expect(screen.getByLabelText("Flyt Demonter tag op")).toBeDisabled();
     expect(screen.getByLabelText("Flyt Monter undertag ned")).toBeDisabled();
     expect(screen.getByLabelText("Flyt Demonter tag ned")).not.toBeDisabled();
