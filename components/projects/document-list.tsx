@@ -18,8 +18,12 @@ export function DocumentList({ projectId, documents }: { projectId: number; docu
       <form
         className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
         action={async (formData) => {
-          await uploadDocumentAction(projectId, formData);
-          showToast("Dokument uploadet");
+          try {
+            await uploadDocumentAction(projectId, formData);
+            showToast("Dokument uploadet");
+          } catch {
+            showToast("Kunne ikke uploade dokumentet", "error");
+          }
         }}
       >
         <input type="file" name="file" required className="font-body-md text-body-md" />

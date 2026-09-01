@@ -17,7 +17,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
 
   const completedCount = tasks.filter((t) => t.status === "completed").length;
   const progress = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
-  const todayTeam = teamStatus.filter((t) => t.currentProjectName === project.name);
+  const todayTeam = teamStatus.filter((t) => t.currentProjectId === project.id);
 
   return (
     <div className="space-y-section-gap">

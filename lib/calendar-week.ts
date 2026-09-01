@@ -1,9 +1,12 @@
+import { copenhagenDateString } from "./time";
+
 export function getMondayOf(date: Date): string {
-  const utcDate = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  const day = utcDate.getUTCDay();
+  const localDateStr = copenhagenDateString(date);
+  const d = new Date(localDateStr + "T00:00:00Z");
+  const day = d.getUTCDay();
   const diff = day === 0 ? -6 : 1 - day;
-  utcDate.setUTCDate(utcDate.getUTCDate() + diff);
-  return utcDate.toISOString().slice(0, 10);
+  d.setUTCDate(d.getUTCDate() + diff);
+  return d.toISOString().slice(0, 10);
 }
 
 export function addWeeks(weekStart: string, weeks: number): string {

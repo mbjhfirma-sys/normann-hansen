@@ -48,7 +48,7 @@ export async function createScheduleEntry(
 export async function moveScheduleEntry(
   session: AppSession,
   entryId: number,
-  changes: Partial<{ userId: number; date: string; startTime: string; endTime: string }>
+  changes: Partial<{ projectId: number; userId: number; date: string; startTime: string; endTime: string }>
 ) {
   requireOwner(session);
   const [entry] = await db.update(scheduleEntries).set(changes).where(eq(scheduleEntries.id, entryId)).returning();

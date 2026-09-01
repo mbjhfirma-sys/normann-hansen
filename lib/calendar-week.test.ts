@@ -16,8 +16,8 @@ describe("getMondayOf", () => {
 
   it("returns correct Monday near day boundary (catching timezone bug)", () => {
     // This instant is after midnight Monday in Copenhagen (UTC+2 in summer)
-    // but must still return the same Monday, not Sunday
-    expect(getMondayOf(new Date("2026-09-06T23:00:00Z"))).toBe("2026-08-31");
+    // so it belongs to the week of Sept 7, not the previous week
+    expect(getMondayOf(new Date("2026-09-06T23:00:00Z"))).toBe("2026-09-07");
   });
 });
 

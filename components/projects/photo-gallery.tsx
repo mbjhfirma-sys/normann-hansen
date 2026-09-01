@@ -21,8 +21,12 @@ export function PhotoGallery({ projectId, photos }: { projectId: number; photos:
       <form
         className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
         action={async (formData) => {
-          await uploadPhotoAction(projectId, formData);
-          showToast("Billede uploadet");
+          try {
+            await uploadPhotoAction(projectId, formData);
+            showToast("Billede uploadet");
+          } catch {
+            showToast("Kunne ikke uploade billedet", "error");
+          }
         }}
       >
         <input type="file" name="file" accept="image/*" required className="font-body-md text-body-md" />

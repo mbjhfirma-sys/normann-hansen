@@ -43,7 +43,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </Link>
         </div>
       </div>
-      <WeekGrid carpenters={carpenters} projects={projects} weekStart={weekStart} entries={entries} />
+      <WeekGrid key={weekStart} carpenters={carpenters} projects={projects} weekStart={weekStart} entries={entries} />
     </div>
   );
 }

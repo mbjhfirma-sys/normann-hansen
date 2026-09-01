@@ -38,7 +38,9 @@ describe("tasks data layer", () => {
 
     const reordered = await reorderTasks(ownerSession(owner.id), project.id, [second.id, first.id]);
     expect(reordered.map((t) => t.id)).toEqual([second.id, first.id]);
-  });
+    // Extended timeout: every mutation now scopes itself via getProjectDetail, which
+    // adds DB round trips to an already round-trip-heavy test against remote Neon.
+  }, 20000);
 
   it("rejects a carpenter not assigned to the project from listing tasks", async () => {
     const owner = await createTestUser({ role: "owner" });

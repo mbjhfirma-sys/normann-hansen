@@ -6,7 +6,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
   title: "Normann & Hansen",
-  description: "Workforce and project management for Normann & Hansen",
+  description: "Arbejdsstyring og projektstyring for Normann & Hansen",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -10,6 +10,12 @@ function ownerSession(id: number): AppSession {
   return { user: { id, role: "owner" } };
 }
 
+function assertTestDatabase() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to run destructive test cleanup against a production environment");
+  }
+}
+
 describe("deriveStatus", () => {
   const now = new Date("2026-09-07T10:00:00Z");
 
@@ -59,6 +65,7 @@ describe("getTodayTeamStatus / getProjectHours", () => {
   const cleanupEntries: number[] = [];
 
   afterEach(async () => {
+    assertTestDatabase();
     if (cleanupEntries.length) {
       await db.delete(timeEntries);
       cleanupEntries.splice(0);
@@ -99,6 +106,7 @@ describe("getTodayTotalMinutes", () => {
   const cleanupProjects: number[] = [];
 
   afterEach(async () => {
+    assertTestDatabase();
     await db.delete(timeEntries);
     for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);

@@ -6,14 +6,15 @@ import { SummaryCards } from "@/components/dashboard/summary-cards";
 import { TeamStatusList } from "@/components/dashboard/team-status-list";
 import { TodayProjects } from "@/components/dashboard/today-projects";
 import { NeedsAttention } from "@/components/dashboard/needs-attention";
+import { copenhagenDateString } from "@/lib/time";
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return copenhagenDateString(new Date());
 }
 
 function tomorrowISO(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
+  const d = new Date(todayISO() + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 

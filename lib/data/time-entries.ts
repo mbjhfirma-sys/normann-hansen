@@ -1,21 +1,10 @@
-import { and, eq, gte, isNotNull, lte } from "drizzle-orm";
+import { and, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
+import { copenhagenMinutesSinceMidnight, copenhagenDateString, formatCopenhagenTime } from "@/lib/time";
 
 export type TeamMemberStatus = "working" | "on_break" | "not_started" | "finished" | "absent";
-
-function copenhagenMinutesSinceMidnight(date: Date): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Copenhagen",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
-  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
-  return hour * 60 + minute;
-}
 
 export function deriveStatus(params: {
   now: Date;
@@ -51,7 +40,7 @@ function requireOwner(session: AppSession) {
 }
 
 function startOfToday(): string {
-  return new Date().toISOString().slice(0, 10);
+  return copenhagenDateString(new Date());
 }
 
 export async function getTodayTeamStatus(session: AppSession) {
@@ -65,6 +54,7 @@ export async function getTodayTeamStatus(session: AppSession) {
     .select({
       userId: scheduleEntries.userId,
       startTime: scheduleEntries.startTime,
+      projectId: scheduleEntries.projectId,
       projectName: projects.name,
     })
     .from(scheduleEntries)
@@ -79,6 +69,7 @@ export async function getTodayTeamStatus(session: AppSession) {
       type: timeEntries.type,
       startedAt: timeEntries.startedAt,
       endedAt: timeEntries.endedAt,
+      projectId: timeEntries.projectId,
       projectName: projects.name,
     })
     .from(timeEntries)
@@ -89,7 +80,13 @@ export async function getTodayTeamStatus(session: AppSession) {
     const schedule = todaySchedule.find((s) => s.userId === carpenter.id);
     const entries = todayEntriesData
       .filter((e) => e.userId === carpenter.id)
-      .map((e) => ({ type: e.type, startedAt: e.startedAt, endedAt: e.endedAt, projectName: e.projectName }));
+      .map((e) => ({
+        type: e.type,
+        startedAt: e.startedAt,
+        endedAt: e.endedAt,
+        projectId: e.projectId,
+        projectName: e.projectName,
+      }));
 
     const status = deriveStatus({
       now,
@@ -103,7 +100,8 @@ export async function getTodayTeamStatus(session: AppSession) {
       user: { id: carpenter.id, name: carpenter.name, avatarUrl: carpenter.avatarUrl },
       status,
       currentProjectName: openEntry?.projectName ?? schedule?.projectName ?? null,
-      startTime: openEntry ? openEntry.startedAt.toISOString().slice(11, 16) : null,
+      currentProjectId: openEntry?.projectId ?? schedule?.projectId ?? null,
+      startTime: openEntry ? formatCopenhagenTime(openEntry.startedAt) : null,
     };
   });
 }
@@ -124,7 +122,7 @@ export async function getProjectHours(session: AppSession, projectId: number, we
     const start = new Date(weekStart + "T00:00:00Z");
     windowEnd = new Date(start);
     windowEnd.setUTCDate(windowEnd.getUTCDate() + 7);
-    conditions.push(gte(timeEntries.startedAt, start), lte(timeEntries.startedAt, windowEnd));
+    conditions.push(gte(timeEntries.startedAt, start), lt(timeEntries.startedAt, windowEnd));
   }
 
   const rows = await db
@@ -161,8 +159,9 @@ export async function getProjectHours(session: AppSession, projectId: number, we
 }
 
 function yesterdayDate(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
+  const todayStr = copenhagenDateString(new Date());
+  const d = new Date(todayStr + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
 

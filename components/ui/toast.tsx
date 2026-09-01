@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useState, ReactNode } from "react";
 
 type ToastVariant = "success" | "error";
-type Toast = { id: number; message: string; variant: ToastVariant };
+type Toast = { id: string; message: string; variant: ToastVariant };
 
 const ToastContext = createContext<{ showToast: (message: string, variant?: ToastVariant) => void } | null>(null);
 
@@ -11,7 +11,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const showToast = useCallback((message: string, variant: ToastVariant = "success") => {
-    const id = Date.now();
+    const id = crypto.randomUUID();
     setToasts((prev) => [...prev, { id, message, variant }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
