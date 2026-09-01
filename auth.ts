@@ -1,3 +1,4 @@
+/// <reference path="./types/next-auth.d.ts" />
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { eq } from "drizzle-orm";
@@ -38,12 +39,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return token;
     },
     session({ session, token }) {
-      if (token.id) {
-        (session.user as any).id = token.id;
-      }
-      if (token.role) {
-        (session.user as any).role = token.role;
-      }
+      // NextAuth v5 type system limitation: Session.user is typed as a sealed object
+      // that doesn't match our augmentation. We assert the fields directly on the object.
+      Object.assign(session.user, {
+        id: token.id as number,
+        role: token.role as "owner" | "carpenter",
+      });
       return session;
     },
   },
