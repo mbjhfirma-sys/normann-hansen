@@ -22,7 +22,7 @@ export function Sidebar() {
         </div>
         <div>
           <h1 className="font-title-lg text-title-lg font-bold text-on-surface">Normann &amp; Hansen</h1>
-          <p className="font-label-md text-label-md text-on-surface-variant">Carpentry Management</p>
+          <p className="font-label-md text-label-md text-on-surface-variant">Tømrerfirma</p>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">
