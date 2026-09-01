@@ -1,0 +1,49 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireOwnerSession } from "@/lib/data/session";
+import { createScheduleEntry, moveScheduleEntry, deleteScheduleEntry } from "@/lib/data/schedule";
+import { listProjects } from "@/lib/data/projects";
+import { listCarpenters } from "@/lib/data/users";
+
+type ScheduleEntryInput = { projectId: number; userId: number; date: string; startTime: string; endTime: string };
+type RequireOwnerSession = Awaited<ReturnType<typeof requireOwnerSession>>;
+
+async function enrich(
+  session: RequireOwnerSession,
+  entry: { id: number; projectId: number; userId: number; date: string; startTime: string; endTime: string }
+) {
+  const [projects, carpenters] = await Promise.all([listProjects(session), listCarpenters(session)]);
+  const project = projects.find((p) => p.id === entry.projectId);
+  const carpenter = carpenters.find((c) => c.id === entry.userId);
+  return {
+    id: entry.id,
+    projectId: entry.projectId,
+    projectName: project?.name ?? "",
+    userId: entry.userId,
+    userName: carpenter?.name ?? "",
+    date: entry.date,
+    startTime: entry.startTime,
+    endTime: entry.endTime,
+  };
+}
+
+export async function createScheduleEntryAction(data: ScheduleEntryInput) {
+  const session = await requireOwnerSession();
+  const entry = await createScheduleEntry(session, data);
+  revalidatePath("/kalender");
+  return enrich(session, entry);
+}
+
+export async function moveScheduleEntryAction(entryId: number, changes: Partial<ScheduleEntryInput>) {
+  const session = await requireOwnerSession();
+  const entry = await moveScheduleEntry(session, entryId, changes);
+  revalidatePath("/kalender");
+  return enrich(session, entry);
+}
+
+export async function deleteScheduleEntryAction(entryId: number) {
+  const session = await requireOwnerSession();
+  await deleteScheduleEntry(session, entryId);
+  revalidatePath("/kalender");
+}

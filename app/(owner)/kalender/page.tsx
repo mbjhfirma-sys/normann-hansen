@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
 import { listCarpenters } from "@/lib/data/users";
 import { getWeekSchedule } from "@/lib/data/schedule";
+import { listProjects } from "@/lib/data/projects";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
 import { WeekGrid } from "@/components/calendar/week-grid";
 
@@ -10,7 +11,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const session = await requireOwnerSession();
   const weekStart = week ?? getMondayOf(new Date());
 
-  const [carpenters, entries] = await Promise.all([listCarpenters(session), getWeekSchedule(session, weekStart)]);
+  const [carpenters, entries, projects] = await Promise.all([
+    listCarpenters(session),
+    getWeekSchedule(session, weekStart),
+    listProjects(session),
+  ]);
 
   return (
     <div className="space-y-gutter">
@@ -38,7 +43,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </Link>
         </div>
       </div>
-      <WeekGrid carpenters={carpenters} weekStart={weekStart} entries={entries} />
+      <WeekGrid carpenters={carpenters} projects={projects} weekStart={weekStart} entries={entries} />
     </div>
   );
 }
