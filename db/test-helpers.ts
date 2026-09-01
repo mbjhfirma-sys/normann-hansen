@@ -1,0 +1,38 @@
+import { eq } from "drizzle-orm";
+import { db } from "./index";
+import { users, projects } from "./schema";
+import { hashPassword } from "@/lib/password";
+
+export async function createTestUser(overrides: Partial<{ name: string; role: "owner" | "carpenter" }> = {}) {
+  const suffix = Math.random().toString(36).slice(2, 10);
+  const [user] = await db
+    .insert(users)
+    .values({
+      name: overrides.name ?? `Test User ${suffix}`,
+      email: `test-${suffix}@example.com`,
+      passwordHash: await hashPassword("test-password"),
+      role: overrides.role ?? "carpenter",
+    })
+    .returning();
+  return user;
+}
+
+export async function createTestProject(overrides: Partial<{ name: string; address: string }> = {}) {
+  const [project] = await db
+    .insert(projects)
+    .values({
+      name: overrides.name ?? "Test Project",
+      address: overrides.address ?? "Test Address 1",
+      status: "active",
+    })
+    .returning();
+  return project;
+}
+
+export async function deleteTestUser(id: number) {
+  await db.delete(users).where(eq(users.id, id));
+}
+
+export async function deleteTestProject(id: number) {
+  await db.delete(projects).where(eq(projects.id, id));
+}
