@@ -1,14 +1,19 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
-import { listProjects, createProject } from "./projects";
+import { createTestUser, createTestProject, deleteTestUser, deleteTestProject, deleteAllAssignmentsForProject } from "@/db/test-helpers";
+import { projectAssignments } from "@/db/schema";
+import { db } from "@/db";
+import { listProjects, createProject, getProjectAssignees } from "./projects";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
 const cleanupProjects: number[] = [];
 
 afterEach(async () => {
-  await Promise.all(cleanupProjects.splice(0).map(deleteTestProject));
-  await Promise.all(cleanupUsers.splice(0).map(deleteTestUser));
+  const projectIds = cleanupProjects.splice(0);
+  const userIds = cleanupUsers.splice(0);
+  await Promise.all(projectIds.map(deleteAllAssignmentsForProject));
+  await Promise.all(projectIds.map(deleteTestProject));
+  await Promise.all(userIds.map(deleteTestUser));
 });
 
 function sessionFor(user: { id: number; role: "owner" | "carpenter" }): AppSession {
@@ -56,5 +61,21 @@ describe("createProject", () => {
     await expect(
       createProject(sessionFor(carpenter), { name: "New Roof", address: "Testvej 1, 1000 Test" })
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("getProjectAssignees", () => {
+  it("returns assigned users for an authorized session", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+
+    const assignees = await getProjectAssignees(sessionFor(owner), project.id);
+    expect(assignees.some((a) => a.id === carpenter.id)).toBe(true);
   });
 });

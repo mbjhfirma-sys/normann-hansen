@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { projects, projectAssignments } from "@/db/schema";
+import { projects, projectAssignments, users } from "@/db/schema";
 import type { AppSession } from "./session";
 
 export async function listProjects(session: AppSession) {
@@ -43,4 +43,13 @@ export async function createProject(
     })
     .returning();
   return project;
+}
+
+export async function getProjectAssignees(session: AppSession, projectId: number) {
+  await getProjectDetail(session, projectId);
+  return db
+    .select({ id: users.id, name: users.name })
+    .from(projectAssignments)
+    .innerJoin(users, eq(projectAssignments.userId, users.id))
+    .where(eq(projectAssignments.projectId, projectId));
 }
