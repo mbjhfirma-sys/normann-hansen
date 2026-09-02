@@ -25,10 +25,12 @@ npm run lint               # next lint
 npx tsc --noEmit           # type check (no dedicated script)
 ```
 
-**`npm run test` wipes `time_entries` in the shared dev database.** Several data-layer
-tests do a blanket `db.delete(timeEntries)` in `afterEach`. Run `npm run db:seed`
-afterwards if you need the seeded time entries back. Tests hit the real Neon dev
-database — there is no separate test database and no mocking layer.
+Tests hit the real Neon dev database — there is no separate test database and no
+mocking layer. Every `afterEach` cleans up only the rows its own test created
+(scoped by user/project id); avoid reintroducing a blanket `db.delete(timeEntries)`
+or similar — one used to sit in several `lib/data/time-entries.test.ts` blocks and
+caused the full suite to flake by deleting rows a concurrently-running test file
+was still asserting on.
 
 ## Environment
 
