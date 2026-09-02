@@ -12,6 +12,7 @@ import {
 import {
   listCarpenters,
   getCarpenter,
+  createCarpenter,
   getEmployeeWeekHours,
   getWeeklyHoursTable,
   getEmployeeProjects,
@@ -52,6 +53,36 @@ describe("listCarpenters / getCarpenter", () => {
     expect(found.name).toBe("Test Carpenter");
 
     await expect(getCarpenter(ownerSession(owner.id), 999999)).rejects.toThrow("Employee not found");
+  });
+});
+
+describe("createCarpenter", () => {
+  it("creates a carpenter with a hashed password", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    const created = await createCarpenter(ownerSession(owner.id), {
+      name: "Ny Tømrer",
+      email: `new-${Date.now()}@example.com`,
+      password: "startpassword",
+    });
+    cleanupUsers.push(created.id);
+
+    expect(created.role).toBe("carpenter");
+    expect(created.passwordHash).not.toBe("startpassword");
+  });
+
+  it("rejects a carpenter session", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    await expect(
+      createCarpenter(carpenterSession(carpenter.id), {
+        name: "X",
+        email: "x@example.com",
+        password: "password",
+      })
+    ).rejects.toThrow("Not authorized");
   });
 });
 

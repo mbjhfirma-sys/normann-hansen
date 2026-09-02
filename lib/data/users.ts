@@ -1,6 +1,7 @@
 import { and, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
+import { hashPassword } from "@/lib/password";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -12,6 +13,19 @@ function requireOwner(session: AppSession) {
 export async function listCarpenters(session: AppSession) {
   requireOwner(session);
   return db.select().from(users).where(eq(users.role, "carpenter"));
+}
+
+export async function createCarpenter(
+  session: AppSession,
+  data: { name: string; email: string; password: string }
+) {
+  requireOwner(session);
+  const passwordHash = await hashPassword(data.password);
+  const [carpenter] = await db
+    .insert(users)
+    .values({ name: data.name, email: data.email, passwordHash, role: "carpenter" })
+    .returning();
+  return carpenter;
 }
 
 export async function getCarpenter(session: AppSession, userId: number) {
