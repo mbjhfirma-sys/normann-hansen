@@ -6,6 +6,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/projekter",
 }));
 
+vi.mock("@/app/actions", () => ({
+  signOutAction: vi.fn(),
+}));
+
 describe("Sidebar", () => {
   beforeEach(() => {
     cleanup();
@@ -27,5 +31,10 @@ describe("Sidebar", () => {
   it("renders the settings link in the footer", () => {
     render(<Sidebar />);
     expect(screen.getByText("Indstillinger").closest("a")).toHaveAttribute("href", "/indstillinger");
+  });
+
+  it("renders a sign-out button in the footer", () => {
+    render(<Sidebar />);
+    expect(screen.getByText("Log ud").closest("button")).toHaveAttribute("type", "submit");
   });
 });

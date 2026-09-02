@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOutAction } from "@/app/actions";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
@@ -70,6 +71,15 @@ export function Sidebar() {
             );
           })}
         </ul>
+        <form action={signOutAction}>
+          <button
+            type="submit"
+            className="w-full flex items-center px-container-padding py-3 text-on-surface-variant hover:bg-surface-container-high transition-colors duration-200"
+          >
+            <span className="material-symbols-outlined mr-3">logout</span>
+            <span>Log ud</span>
+          </button>
+        </form>
       </div>
     </nav>
   );
