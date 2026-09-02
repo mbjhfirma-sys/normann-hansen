@@ -94,3 +94,11 @@ export const projectNotes = pgTable("project_notes", {
   body: text("body").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const companySettings = pgTable("company_settings", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  cvr: text("cvr"),
+  address: text("address"),
+  logoUrl: text("logo_url"),
+});
