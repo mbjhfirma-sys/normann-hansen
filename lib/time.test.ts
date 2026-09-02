@@ -3,6 +3,7 @@ import {
   copenhagenDateString,
   copenhagenMinutesSinceMidnight,
   formatCopenhagenTime,
+  formatCopenhagenDayLabel,
   copenhagenDateTimeToUTC,
 } from "./time";
 
@@ -51,6 +52,16 @@ describe("formatCopenhagenTime", () => {
 
   it("zero-pads the hour past Copenhagen midnight", () => {
     expect(formatCopenhagenTime(new Date("2026-07-15T22:05:00Z"))).toBe("00:05");
+  });
+});
+
+describe("formatCopenhagenDayLabel", () => {
+  it("formats a Monday in September without trailing periods", () => {
+    expect(formatCopenhagenDayLabel(new Date("2026-09-07T10:00:00Z"))).toBe("Man, 7. Sep");
+  });
+
+  it("formats a Thursday in January", () => {
+    expect(formatCopenhagenDayLabel(new Date("2026-01-15T10:00:00Z"))).toBe("Tors, 15. Jan");
   });
 });
 

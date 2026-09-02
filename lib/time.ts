@@ -35,6 +35,26 @@ export function formatCopenhagenTime(date: Date): string {
   return `${hour}:${minute}`;
 }
 
+const DAY_LABEL_FORMAT = new Intl.DateTimeFormat("da-DK", {
+  timeZone: "Europe/Copenhagen",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/** e.g. "Man, 16. Okt" — the Copenhagen calendar day this instant falls on. */
+export function formatCopenhagenDayLabel(date: Date): string {
+  const parts = DAY_LABEL_FORMAT.formatToParts(date);
+  const weekday = (parts.find((p) => p.type === "weekday")?.value ?? "").replace(/\.$/, "");
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = (parts.find((p) => p.type === "month")?.value ?? "").replace(/\.$/, "");
+  return `${capitalize(weekday)}, ${day}. ${capitalize(month)}`;
+}
+
 /**
  * Inverse of copenhagenDateString/formatCopenhagenTime: given a wall-clock
  * date+time as observed in Copenhagen, returns the UTC instant it represents.

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
@@ -256,6 +256,7 @@ export async function listWeekTimeEntriesForReview(session: AppSession, weekStar
       id: timeEntries.id,
       userId: timeEntries.userId,
       userName: users.name,
+      userAvatarUrl: users.avatarUrl,
       projectId: timeEntries.projectId,
       projectName: projects.name,
       startedAt: timeEntries.startedAt,
@@ -266,7 +267,14 @@ export async function listWeekTimeEntriesForReview(session: AppSession, weekStar
     .from(timeEntries)
     .innerJoin(users, eq(timeEntries.userId, users.id))
     .innerJoin(projects, eq(timeEntries.projectId, projects.id))
-    .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, start), lte(timeEntries.startedAt, end)))
+    .where(
+      and(
+        eq(timeEntries.type, "work"),
+        isNotNull(timeEntries.endedAt),
+        gte(timeEntries.startedAt, start),
+        lte(timeEntries.startedAt, end)
+      )
+    )
     .orderBy(desc(timeEntries.startedAt));
 }
 

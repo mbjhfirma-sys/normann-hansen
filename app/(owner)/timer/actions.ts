@@ -2,25 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
-import { getDayEntries, updateTimeEntry, createTimeEntry } from "@/lib/data/time-entries";
-import { formatCopenhagenTime } from "@/lib/time";
-
-export async function getDayEntriesAction(userId: number, date: string) {
-  const session = await requireOwnerSession();
-  const entries = await getDayEntries(session, userId, date);
-  return entries.map((entry) => ({
-    id: entry.id,
-    type: entry.type,
-    projectId: entry.projectId,
-    projectName: entry.projectName,
-    startTime: formatCopenhagenTime(entry.startedAt),
-    endTime: entry.endedAt ? formatCopenhagenTime(entry.endedAt) : null,
-  }));
-}
+import { updateTimeEntry, createTimeEntry, approveTimeEntries } from "@/lib/data/time-entries";
 
 export async function updateTimeEntryAction(
   entryId: number,
-  changes: { date: string; startTime: string; endTime: string }
+  changes: { date: string; startTime: string; endTime: string; activity?: string }
 ) {
   const session = await requireOwnerSession();
   await updateTimeEntry(session, entryId, changes);
@@ -33,8 +19,15 @@ export async function createTimeEntryAction(data: {
   date: string;
   startTime: string;
   endTime: string;
+  activity?: string;
 }) {
   const session = await requireOwnerSession();
   await createTimeEntry(session, data);
+  revalidatePath("/timer");
+}
+
+export async function approveTimeEntriesAction(entryIds: number[]) {
+  const session = await requireOwnerSession();
+  await approveTimeEntries(session, entryIds);
   revalidatePath("/timer");
 }
