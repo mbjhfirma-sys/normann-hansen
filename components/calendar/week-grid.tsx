@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { AssignmentBlock } from "./assignment-block";
 import { AssignmentDialog } from "./assignment-dialog";
 import { applyMove } from "@/lib/calendar-dnd";
+import { weekdayDates } from "@/lib/calendar-week";
 import { moveScheduleEntryAction } from "@/app/(owner)/kalender/actions";
 
 interface Carpenter {
@@ -30,16 +31,6 @@ interface ScheduleEntry {
 type DialogState = { mode: "edit"; entry: ScheduleEntry } | { mode: "create"; userId: number; date: string } | null;
 
 const WEEKDAY_LABELS = ["MAN", "TIR", "ONS", "TOR", "FRE"];
-
-function weekdayDates(weekStart: string): string[] {
-  const dates: string[] = [];
-  const d = new Date(weekStart + "T00:00:00Z");
-  for (let i = 0; i < 5; i++) {
-    dates.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return dates;
-}
 
 export function WeekGrid({
   carpenters,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMondayOf, addWeeks, formatWeekLabel } from "./calendar-week";
+import { getMondayOf, addWeeks, formatWeekLabel, weekdayDates } from "./calendar-week";
 
 describe("getMondayOf", () => {
   it("returns the same date when given a Monday", () => {
@@ -43,5 +43,27 @@ describe("formatWeekLabel", () => {
     expect(label).toMatch(/sep/i);
     expect(label).toContain("31");
     expect(label).toContain("6");
+  });
+});
+
+describe("weekdayDates", () => {
+  it("returns Monday through Friday for a week", () => {
+    expect(weekdayDates("2026-09-07")).toEqual([
+      "2026-09-07",
+      "2026-09-08",
+      "2026-09-09",
+      "2026-09-10",
+      "2026-09-11",
+    ]);
+  });
+
+  it("crosses a month boundary correctly", () => {
+    expect(weekdayDates("2026-08-31")).toEqual([
+      "2026-08-31",
+      "2026-09-01",
+      "2026-09-02",
+      "2026-09-03",
+      "2026-09-04",
+    ]);
   });
 });

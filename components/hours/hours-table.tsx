@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { weekdayDates } from "@/lib/calendar-week";
 import { DayEntriesDialog } from "./day-entries-dialog";
 
 interface Project {
@@ -15,16 +16,6 @@ interface EmployeeWeek {
 }
 
 const WEEKDAY_SHORT = ["MAN", "TIR", "ONS", "TOR", "FRE"];
-
-function weekdayDates(weekStart: string): string[] {
-  const dates: string[] = [];
-  const d = new Date(weekStart + "T00:00:00Z");
-  for (let i = 0; i < 5; i++) {
-    dates.push(d.toISOString().slice(0, 10));
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return dates;
-}
 
 function formatHours(minutes: number): string {
   if (minutes === 0) return "–";
