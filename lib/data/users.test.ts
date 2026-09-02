@@ -9,7 +9,13 @@ import {
   deleteTestProject,
   deleteAllAssignmentsForProject,
 } from "@/db/test-helpers";
-import { listCarpenters, getCarpenter, getEmployeeWeekHours, getEmployeeProjects } from "./users";
+import {
+  listCarpenters,
+  getCarpenter,
+  getEmployeeWeekHours,
+  getWeeklyHoursTable,
+  getEmployeeProjects,
+} from "./users";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -79,6 +85,37 @@ describe("getEmployeeWeekHours", () => {
     await expect(
       getEmployeeWeekHours(carpenterSession(carpenter.id), carpenter.id, "2026-09-07")
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("getWeeklyHoursTable", () => {
+  it("includes every carpenter, with the seeded carpenter's hours reflected", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07";
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T15:00:00Z"),
+      })
+      .returning();
+    cleanupEntries.push(entry.id);
+
+    const table = await getWeeklyHoursTable(ownerSession(owner.id), weekStart);
+    const row = table.find((r) => r.user.id === carpenter.id);
+    expect(row).toBeDefined();
+    expect(row!.days[1].label).toBe("Tirsdag");
+    expect(row!.days[1].totalMinutes).toBe(480);
+    expect(row!.totalMinutes).toBe(480);
   });
 });
 

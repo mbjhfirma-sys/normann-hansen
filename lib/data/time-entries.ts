@@ -2,7 +2,12 @@ import { and, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
-import { copenhagenMinutesSinceMidnight, copenhagenDateString, formatCopenhagenTime } from "@/lib/time";
+import {
+  copenhagenMinutesSinceMidnight,
+  copenhagenDateString,
+  formatCopenhagenTime,
+  copenhagenDateTimeToUTC,
+} from "@/lib/time";
 
 export type TeamMemberStatus = "working" | "on_break" | "not_started" | "finished" | "absent";
 
@@ -202,4 +207,54 @@ export async function getMissingRegistrations(session: AppSession) {
   const registeredUserIds = new Set(entries.map((e) => e.userId));
 
   return uniqueScheduled.filter((s) => !registeredUserIds.has(s.userId));
+}
+
+export async function getDayEntries(session: AppSession, userId: number, date: string) {
+  requireOwner(session);
+  const dayStart = copenhagenDateTimeToUTC(date, "00:00");
+  const dayEnd = copenhagenDateTimeToUTC(date, "23:59");
+
+  return db
+    .select({
+      id: timeEntries.id,
+      type: timeEntries.type,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      projectId: timeEntries.projectId,
+      projectName: projects.name,
+    })
+    .from(timeEntries)
+    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .where(and(eq(timeEntries.userId, userId), gte(timeEntries.startedAt, dayStart), lte(timeEntries.startedAt, dayEnd)));
+}
+
+export async function updateTimeEntry(
+  session: AppSession,
+  entryId: number,
+  changes: { date: string; startTime: string; endTime: string }
+) {
+  requireOwner(session);
+  const startedAt = copenhagenDateTimeToUTC(changes.date, changes.startTime);
+  const endedAt = copenhagenDateTimeToUTC(changes.date, changes.endTime);
+  const [entry] = await db
+    .update(timeEntries)
+    .set({ startedAt, endedAt })
+    .where(eq(timeEntries.id, entryId))
+    .returning();
+  if (!entry) throw new Error("Time entry not found");
+  return entry;
+}
+
+export async function createTimeEntry(
+  session: AppSession,
+  data: { userId: number; projectId: number; date: string; startTime: string; endTime: string }
+) {
+  requireOwner(session);
+  const startedAt = copenhagenDateTimeToUTC(data.date, data.startTime);
+  const endedAt = copenhagenDateTimeToUTC(data.date, data.endTime);
+  const [entry] = await db
+    .insert(timeEntries)
+    .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt })
+    .returning();
+  return entry;
 }

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { copenhagenDateString, copenhagenMinutesSinceMidnight, formatCopenhagenTime } from "./time";
+import {
+  copenhagenDateString,
+  copenhagenMinutesSinceMidnight,
+  formatCopenhagenTime,
+  copenhagenDateTimeToUTC,
+} from "./time";
 
 // Copenhagen is CET (UTC+1) in winter and CEST (UTC+2) during summer DST.
 // DST in 2026 runs from 29 March to 25 October.
@@ -46,5 +51,23 @@ describe("formatCopenhagenTime", () => {
 
   it("zero-pads the hour past Copenhagen midnight", () => {
     expect(formatCopenhagenTime(new Date("2026-07-15T22:05:00Z"))).toBe("00:05");
+  });
+});
+
+describe("copenhagenDateTimeToUTC", () => {
+  it("converts a summer (CEST, UTC+2) wall-clock time to the correct UTC instant", () => {
+    const result = copenhagenDateTimeToUTC("2026-07-15", "07:02");
+    expect(result.toISOString()).toBe("2026-07-15T05:02:00.000Z");
+  });
+
+  it("converts a winter (CET, UTC+1) wall-clock time to the correct UTC instant", () => {
+    const result = copenhagenDateTimeToUTC("2026-01-15", "07:02");
+    expect(result.toISOString()).toBe("2026-01-15T06:02:00.000Z");
+  });
+
+  it("round-trips through copenhagenDateString/formatCopenhagenTime", () => {
+    const result = copenhagenDateTimeToUTC("2026-09-07", "13:45");
+    expect(copenhagenDateString(result)).toBe("2026-09-07");
+    expect(formatCopenhagenTime(result)).toBe("13:45");
   });
 });

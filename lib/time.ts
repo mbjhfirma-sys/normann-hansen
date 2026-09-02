@@ -34,3 +34,23 @@ export function formatCopenhagenTime(date: Date): string {
   const minute = parts.find((p) => p.type === "minute")?.value ?? "00";
   return `${hour}:${minute}`;
 }
+
+/**
+ * Inverse of copenhagenDateString/formatCopenhagenTime: given a wall-clock
+ * date+time as observed in Copenhagen, returns the UTC instant it represents.
+ * Denmark only ever uses two offsets (CET/UTC+1, CEST/UTC+2) — tries both and
+ * verifies by round-tripping back through the same formatters, rather than
+ * hand-rolling DST transition rules.
+ */
+export function copenhagenDateTimeToUTC(dateStr: string, timeStr: string): Date {
+  for (const offsetHours of [2, 1]) {
+    const candidate = new Date(`${dateStr}T${timeStr}:00.000Z`);
+    candidate.setUTCHours(candidate.getUTCHours() - offsetHours);
+    if (copenhagenDateString(candidate) === dateStr && formatCopenhagenTime(candidate) === timeStr) {
+      return candidate;
+    }
+  }
+  const fallback = new Date(`${dateStr}T${timeStr}:00.000Z`);
+  fallback.setUTCHours(fallback.getUTCHours() - 1);
+  return fallback;
+}

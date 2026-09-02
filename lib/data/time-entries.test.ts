@@ -1,5 +1,14 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { deriveStatus, getTodayTeamStatus, getProjectHours, getTodayTotalMinutes, getMissingRegistrations } from "./time-entries";
+import {
+  deriveStatus,
+  getTodayTeamStatus,
+  getProjectHours,
+  getTodayTotalMinutes,
+  getMissingRegistrations,
+  getDayEntries,
+  updateTimeEntry,
+  createTimeEntry,
+} from "./time-entries";
 import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
 import { db } from "@/db";
@@ -166,3 +175,71 @@ describe("getMissingRegistrations", () => {
     expect(missing.some((m) => m.userId === carpenter.id)).toBe(true);
   });
 });
+
+describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    assertTestDatabase();
+    await db.delete(timeEntries);
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("creates a manual entry, lists it for that day, then updates its times", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = ownerSession(owner.id);
+
+    const created = await createTimeEntry(session, {
+      userId: carpenter.id,
+      projectId: project.id,
+      date: "2026-09-07",
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+
+    const dayEntries = await getDayEntries(session, carpenter.id, "2026-09-07");
+    expect(dayEntries.some((e) => e.id === created.id && e.projectName === project.name)).toBe(true);
+
+    const updated = await updateTimeEntry(session, created.id, {
+      date: "2026-09-07",
+      startTime: "08:00",
+      endTime: "16:00",
+    });
+    expect(updated.id).toBe(created.id);
+
+    const afterUpdate = await getDayEntries(session, carpenter.id, "2026-09-07");
+    const found = afterUpdate.find((e) => e.id === created.id);
+    expect(found).toBeDefined();
+    // Round-trip through the same Copenhagen conversion used to create it —
+    // confirms the stored instant reflects the updated wall-clock time.
+    const { formatCopenhagenTime } = await import("@/lib/time");
+    expect(formatCopenhagenTime(found!.startedAt)).toBe("08:00");
+  });
+
+  it("rejects a carpenter session on all three functions", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    await expect(getDayEntries(session, carpenter.id, "2026-09-07")).rejects.toThrow("Not authorized");
+    await expect(
+      createTimeEntry(session, { userId: carpenter.id, projectId: project.id, date: "2026-09-07", startTime: "07:00", endTime: "15:00" })
+    ).rejects.toThrow("Not authorized");
+    await expect(updateTimeEntry(session, 1, { date: "2026-09-07", startTime: "07:00", endTime: "15:00" })).rejects.toThrow(
+      "Not authorized"
+    );
+  });
+});
+
+function carpenterSessionFor(id: number): AppSession {
+  return { user: { id, role: "carpenter" } };
+}
