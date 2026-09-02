@@ -87,10 +87,11 @@ describe("getTodayTeamStatus / getProjectHours", () => {
 
   afterEach(async () => {
     assertTestDatabase();
-    if (cleanupEntries.length) {
-      await db.delete(timeEntries);
-      cleanupEntries.splice(0);
-    }
+    cleanupEntries.splice(0);
+    // Scoped to this test's own users, not a blanket db.delete(timeEntries) —
+    // that would race with concurrently-running test files asserting on
+    // their own timeEntries rows against the shared dev database.
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
@@ -128,7 +129,7 @@ describe("getTodayTotalMinutes", () => {
 
   afterEach(async () => {
     assertTestDatabase();
-    await db.delete(timeEntries);
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
@@ -194,7 +195,7 @@ describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
 
   afterEach(async () => {
     assertTestDatabase();
-    await db.delete(timeEntries);
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
@@ -262,11 +263,6 @@ describe("clock in/out", () => {
 
   afterEach(async () => {
     assertTestDatabase();
-    // Scoped to this describe block's own users, unlike the blanket
-    // db.delete(timeEntries) elsewhere in this file — this suite's tests use
-    // real wall-clock timestamps (clockIn/etc. call `new Date()`), so a
-    // blanket delete here would race with concurrently-running test files
-    // asserting on their own timeEntries rows.
     for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) {
       await deleteAllAssignmentsForProject(id);
