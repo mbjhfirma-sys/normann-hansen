@@ -41,8 +41,7 @@ export async function getCarpenter(session: AppSession, userId: number) {
 
 const WEEKDAY_LABELS = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag"];
 
-export async function getEmployeeWeekHours(session: AppSession, userId: number, weekStart: string) {
-  requireOwner(session);
+async function computeWeekHours(userId: number, weekStart: string) {
   const start = new Date(weekStart + "T00:00:00Z");
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 7);
@@ -70,6 +69,15 @@ export async function getEmployeeWeekHours(session: AppSession, userId: number, 
   const days = WEEKDAY_LABELS.map((label, i) => ({ label, totalMinutes: byDay[i] }));
   const totalMinutes = days.reduce((sum, d) => sum + d.totalMinutes, 0);
   return { days, totalMinutes };
+}
+
+export async function getEmployeeWeekHours(session: AppSession, userId: number, weekStart: string) {
+  requireOwner(session);
+  return computeWeekHours(userId, weekStart);
+}
+
+export async function getMyWeekHours(session: AppSession, weekStart: string) {
+  return computeWeekHours(session.user.id, weekStart);
 }
 
 export async function getWeeklyHoursTable(session: AppSession, weekStart: string) {

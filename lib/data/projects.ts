@@ -45,6 +45,21 @@ export async function createProject(
   return project;
 }
 
+export async function listMyProjects(session: AppSession) {
+  return db
+    .select({
+      id: projects.id,
+      name: projects.name,
+      address: projects.address,
+      status: projects.status,
+      startDate: projects.startDate,
+      endDate: projects.endDate,
+    })
+    .from(projectAssignments)
+    .innerJoin(projects, eq(projectAssignments.projectId, projects.id))
+    .where(eq(projectAssignments.userId, session.user.id));
+}
+
 export async function getProjectAssignees(session: AppSession, projectId: number) {
   await getProjectDetail(session, projectId);
   return db

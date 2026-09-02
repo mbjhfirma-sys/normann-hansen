@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
@@ -255,6 +255,116 @@ export async function createTimeEntry(
   const [entry] = await db
     .insert(timeEntries)
     .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt })
+    .returning();
+  return entry;
+}
+
+export async function getMyStatus(session: AppSession) {
+  const today = startOfToday();
+  const now = new Date();
+
+  const todaySchedule = await db
+    .select({ startTime: scheduleEntries.startTime, projectId: scheduleEntries.projectId, projectName: projects.name })
+    .from(scheduleEntries)
+    .innerJoin(projects, eq(scheduleEntries.projectId, projects.id))
+    .where(and(eq(scheduleEntries.userId, session.user.id), eq(scheduleEntries.date, today)));
+
+  const earliestStart = todaySchedule.length > 0 ? [...todaySchedule.map((s) => s.startTime)].sort()[0] : null;
+
+  const todayStart = new Date(today + "T00:00:00");
+  const todayEnd = new Date(today + "T23:59:59");
+  const todayEntries = await db
+    .select({
+      id: timeEntries.id,
+      type: timeEntries.type,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      projectId: timeEntries.projectId,
+      projectName: projects.name,
+    })
+    .from(timeEntries)
+    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .where(
+      and(eq(timeEntries.userId, session.user.id), gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd))
+    );
+
+  const status = deriveStatus({ now, scheduledStart: earliestStart, todayEntries });
+  const openEntry = todayEntries.find((e) => e.endedAt === null) ?? null;
+  const totalWorkMinutesToday = todayEntries
+    .filter((e) => e.type === "work")
+    .reduce((sum, e) => sum + ((e.endedAt ?? now).getTime() - e.startedAt.getTime()) / 60000, 0);
+
+  return {
+    status,
+    openEntry: openEntry
+      ? { id: openEntry.id, type: openEntry.type, projectId: openEntry.projectId, projectName: openEntry.projectName }
+      : null,
+    scheduledProjects: todaySchedule.map((s) => ({ id: s.projectId, name: s.projectName })),
+    totalWorkMinutesToday,
+  };
+}
+
+async function getOpenEntry(userId: number) {
+  const [entry] = await db
+    .select()
+    .from(timeEntries)
+    .where(and(eq(timeEntries.userId, userId), isNull(timeEntries.endedAt)))
+    .limit(1);
+  return entry ?? null;
+}
+
+export async function clockIn(session: AppSession, projectId: number) {
+  const [assignment] = await db
+    .select()
+    .from(projectAssignments)
+    .where(and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, session.user.id)))
+    .limit(1);
+  if (!assignment) throw new Error("Not authorized");
+
+  const open = await getOpenEntry(session.user.id);
+  if (open) throw new Error("Already clocked in");
+
+  const [entry] = await db
+    .insert(timeEntries)
+    .values({ userId: session.user.id, projectId, type: "work", startedAt: new Date() })
+    .returning();
+  return entry;
+}
+
+export async function startBreak(session: AppSession) {
+  const open = await getOpenEntry(session.user.id);
+  if (!open || open.type !== "work") throw new Error("No open work entry");
+
+  const now = new Date();
+  await db.update(timeEntries).set({ endedAt: now }).where(eq(timeEntries.id, open.id));
+  const [entry] = await db
+    .insert(timeEntries)
+    .values({ userId: session.user.id, projectId: open.projectId, type: "break", startedAt: now })
+    .returning();
+  return entry;
+}
+
+export async function endBreak(session: AppSession) {
+  const open = await getOpenEntry(session.user.id);
+  if (!open || open.type !== "break") throw new Error("No open break entry");
+
+  const now = new Date();
+  await db.update(timeEntries).set({ endedAt: now }).where(eq(timeEntries.id, open.id));
+  const [entry] = await db
+    .insert(timeEntries)
+    .values({ userId: session.user.id, projectId: open.projectId, type: "work", startedAt: now })
+    .returning();
+  return entry;
+}
+
+export async function clockOut(session: AppSession) {
+  const open = await getOpenEntry(session.user.id);
+  if (!open) throw new Error("Nothing to clock out of");
+
+  const [entry] = await db
+    .update(timeEntries)
+    .set({ endedAt: new Date() })
+    .where(eq(timeEntries.id, open.id))
     .returning();
   return entry;
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { createTestUser, createTestProject, deleteTestUser, deleteTestProject, deleteAllAssignmentsForProject } from "@/db/test-helpers";
 import { projectAssignments } from "@/db/schema";
 import { db } from "@/db";
-import { listProjects, createProject, getProjectAssignees } from "./projects";
+import { listProjects, createProject, getProjectAssignees, listMyProjects } from "./projects";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -61,6 +61,23 @@ describe("createProject", () => {
     await expect(
       createProject(sessionFor(carpenter), { name: "New Roof", address: "Testvej 1, 1000 Test" })
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("listMyProjects", () => {
+  it("returns only projects the caller is assigned to", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const assignedProject = await createTestProject({ name: "Assigned To Me" });
+    cleanupProjects.push(assignedProject.id);
+    const unassignedProject = await createTestProject({ name: "Not Mine" });
+    cleanupProjects.push(unassignedProject.id);
+
+    await db.insert(projectAssignments).values({ projectId: assignedProject.id, userId: carpenter.id });
+
+    const result = await listMyProjects(sessionFor(carpenter));
+    expect(result.some((p) => p.name === "Assigned To Me")).toBe(true);
+    expect(result.some((p) => p.name === "Not Mine")).toBe(false);
   });
 });
 

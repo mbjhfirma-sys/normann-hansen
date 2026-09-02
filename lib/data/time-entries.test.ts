@@ -8,11 +8,22 @@ import {
   getDayEntries,
   updateTimeEntry,
   createTimeEntry,
+  getMyStatus,
+  clockIn,
+  startBreak,
+  endBreak,
+  clockOut,
 } from "./time-entries";
-import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
+import {
+  createTestUser,
+  createTestProject,
+  deleteTestUser,
+  deleteTestProject,
+  deleteAllAssignmentsForProject,
+} from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
 import { db } from "@/db";
-import { timeEntries } from "@/db/schema";
+import { timeEntries, projectAssignments } from "@/db/schema";
 import type { AppSession } from "./session";
 
 function ownerSession(id: number): AppSession {
@@ -243,3 +254,84 @@ describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
 function carpenterSessionFor(id: number): AppSession {
   return { user: { id, role: "carpenter" } };
 }
+
+describe("clock in/out", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    assertTestDatabase();
+    await db.delete(timeEntries);
+    for (const id of cleanupProjects.splice(0)) {
+      await deleteAllAssignmentsForProject(id);
+      await deleteTestProject(id);
+    }
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("clocks in, takes a break, resumes, and clocks out", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+
+    let status = await getMyStatus(session);
+    expect(status.status).toBe("not_started");
+    expect(status.openEntry).toBeNull();
+
+    const work = await clockIn(session, project.id);
+    expect(work.type).toBe("work");
+    status = await getMyStatus(session);
+    expect(status.status).toBe("working");
+    expect(status.openEntry?.id).toBe(work.id);
+
+    const brk = await startBreak(session);
+    expect(brk.type).toBe("break");
+    status = await getMyStatus(session);
+    expect(status.status).toBe("on_break");
+
+    const resumed = await endBreak(session);
+    expect(resumed.type).toBe("work");
+    expect(resumed.projectId).toBe(project.id);
+    status = await getMyStatus(session);
+    expect(status.status).toBe("working");
+
+    const closed = await clockOut(session);
+    expect(closed.endedAt).not.toBeNull();
+    status = await getMyStatus(session);
+    expect(status.status).toBe("finished");
+    expect(status.openEntry).toBeNull();
+  }, 20000);
+
+  it("rejects clocking in to a project the carpenter is not assigned to", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    await expect(clockIn(session, project.id)).rejects.toThrow("Not authorized");
+  });
+
+  it("rejects clocking in twice without clocking out", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+
+    await clockIn(session, project.id);
+    await expect(clockIn(session, project.id)).rejects.toThrow("Already clocked in");
+  });
+
+  it("rejects starting a break with no open work entry", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    await expect(startBreak(session)).rejects.toThrow("No open work entry");
+  });
+});

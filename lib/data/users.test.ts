@@ -14,6 +14,7 @@ import {
   getCarpenter,
   createCarpenter,
   getEmployeeWeekHours,
+  getMyWeekHours,
   getWeeklyHoursTable,
   getEmployeeProjects,
 } from "./users";
@@ -116,6 +117,33 @@ describe("getEmployeeWeekHours", () => {
     await expect(
       getEmployeeWeekHours(carpenterSession(carpenter.id), carpenter.id, "2026-09-07")
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("getMyWeekHours", () => {
+  it("returns the caller's own hours regardless of role", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07"; // a Monday
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-07T07:00:00Z"),
+        endedAt: new Date("2026-09-07T15:00:00Z"),
+      })
+      .returning();
+    cleanupEntries.push(entry.id);
+
+    const result = await getMyWeekHours(carpenterSession(carpenter.id), weekStart);
+    expect(result.days[0].label).toBe("Mandag");
+    expect(result.days[0].totalMinutes).toBe(480);
+    expect(result.totalMinutes).toBe(480);
   });
 });
 

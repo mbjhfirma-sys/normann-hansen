@@ -36,6 +36,25 @@ export async function getWeekSchedule(session: AppSession, weekStart: string) {
     .where(and(gte(scheduleEntries.date, weekStart), lte(scheduleEntries.date, weekEnd)));
 }
 
+export async function getMyWeekSchedule(session: AppSession, weekStart: string) {
+  const weekEnd = addDays(weekStart, 6);
+
+  return db
+    .select({
+      id: scheduleEntries.id,
+      projectId: scheduleEntries.projectId,
+      projectName: projects.name,
+      date: scheduleEntries.date,
+      startTime: scheduleEntries.startTime,
+      endTime: scheduleEntries.endTime,
+    })
+    .from(scheduleEntries)
+    .innerJoin(projects, eq(scheduleEntries.projectId, projects.id))
+    .where(
+      and(eq(scheduleEntries.userId, session.user.id), gte(scheduleEntries.date, weekStart), lte(scheduleEntries.date, weekEnd))
+    );
+}
+
 export async function createScheduleEntry(
   session: AppSession,
   data: { projectId: number; userId: number; date: string; startTime: string; endTime: string }
