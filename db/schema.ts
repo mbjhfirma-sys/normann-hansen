@@ -12,6 +12,7 @@ import {
 export const roleEnum = pgEnum("role", ["owner", "carpenter"]);
 export const projectStatusEnum = pgEnum("project_status", ["planned", "active", "completed"]);
 export const timeEntryTypeEnum = pgEnum("time_entry_type", ["work", "break"]);
+export const timeEntryApprovalEnum = pgEnum("time_entry_approval", ["pending", "approved"]);
 export const taskStatusEnum = pgEnum("task_status", ["not_started", "in_progress", "completed"]);
 
 export const users = pgTable("users", {
@@ -58,6 +59,8 @@ export const timeEntries = pgTable("time_entries", {
   type: timeEntryTypeEnum("type").notNull(),
   startedAt: timestamp("started_at").notNull(),
   endedAt: timestamp("ended_at"),
+  activity: text("activity"),
+  approvalStatus: timeEntryApprovalEnum("approval_status").notNull().default("pending"),
 });
 
 export const tasks = pgTable("tasks", {

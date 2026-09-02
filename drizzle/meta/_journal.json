@@ -15,6 +15,13 @@
       "when": 1788356862993,
       "tag": "0001_skinny_jackal",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1788363806045,
+      "tag": "0002_lyrical_tiger_shark",
+      "breakpoints": true
     }
   ]
 }
