@@ -124,15 +124,18 @@ rotate them before any deployment with real users.
 
 ## Phase status
 
-**Phase 1 (this branch) — owner-only core, built:** Dashboard, Kalender (weekly
-schedule grid with drag-to-move), Projekter list + create, and Project Detail's six
-tabs (Overblik, Opgaver, Timer, Billeder, Dokumenter, Noter).
+**Phase 1 — owner-only core, built:** Dashboard, Kalender (weekly schedule grid
+with drag-to-move), Projekter list + create, and Project Detail's six tabs
+(Overblik, Opgaver, Timer, Billeder, Dokumenter, Noter).
 
-**Not built yet:** Phase 2 (Medarbejdere section, company-wide Timer overview,
-minimal Settings) — `app/(owner)/medarbejdere` and `app/(owner)/timer` are
-"Kommer snart" placeholders. Phase 3 (the entire carpenter mobile experience:
-clock-in/out, break tracking, task completion) — carpenters currently land on
-`/kommer-snart`.
+**Phase 2 (this branch) — built:** Medarbejdere (employee list + create dialog,
+per-employee detail with Oversigt/Kalender/Timer/Projekter tabs), company-wide
+Timer overview (`/timer`, weekly MAN–FRE + total table with click-to-drill-down
+into a day's entries — edit existing work entries or add new ones), and
+Indstillinger (company profile form + password change).
+
+**Not built yet:** Phase 3 (the entire carpenter mobile experience: clock-in/out,
+break tracking, task completion) — carpenters currently land on `/kommer-snart`.
 
 Scope and design live in
 `docs/superpowers/specs/2026-08-31-normann-hansen-phase1-design.md` and
