@@ -2,10 +2,12 @@ import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
 const OWNER_PREFIXES = ["/dashboard", "/kalender", "/projekter", "/medarbejdere", "/timer", "/indstillinger"];
+const CARPENTER_PREFIXES = ["/hjem", "/mit-kalender", "/mine-projekter", "/mine-timer"];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isOwnerRoute = OWNER_PREFIXES.some((p) => pathname.startsWith(p));
+  const isCarpenterRoute = CARPENTER_PREFIXES.some((p) => pathname.startsWith(p));
 
   if (!req.auth) {
     if (pathname === "/login") return NextResponse.next();
@@ -13,7 +15,11 @@ export default auth((req) => {
   }
 
   if (isOwnerRoute && req.auth.user.role !== "owner") {
-    return NextResponse.redirect(new URL("/kommer-snart", req.url));
+    return NextResponse.redirect(new URL("/hjem", req.url));
+  }
+
+  if (isCarpenterRoute && req.auth.user.role !== "carpenter") {
+    return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
   return NextResponse.next();
