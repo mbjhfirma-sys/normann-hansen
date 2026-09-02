@@ -114,9 +114,15 @@ export default async function DashboardPage() {
         totalMinutesToday={totalMinutesToday}
         missingRegistrationsCount={missingRegistrations.length}
       />
-      <TeamStatusList members={teamStatusWithSchedule} />
-      <TodayProjects projects={[...todayProjectsMap.values()]} />
-      <NeedsAttention items={attentionItems} />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-gutter">
+        <div className="xl:col-span-2 flex flex-col gap-gutter">
+          <TeamStatusList members={teamStatusWithSchedule} />
+          <TodayProjects projects={[...todayProjectsMap.values()]} />
+        </div>
+        <div className="xl:col-span-1">
+          <NeedsAttention items={attentionItems} />
+        </div>
+      </div>
     </div>
   );
 }
