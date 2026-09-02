@@ -1,5 +1,14 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { createTestUser, createTestProject, deleteTestUser, deleteTestProject, deleteAllTasksForProject } from "@/db/test-helpers";
+import {
+  createTestUser,
+  createTestProject,
+  deleteTestUser,
+  deleteTestProject,
+  deleteAllTasksForProject,
+  deleteAllAssignmentsForProject,
+} from "@/db/test-helpers";
+import { projectAssignments } from "@/db/schema";
+import { db } from "@/db";
 import { listTasks, createTask, updateTaskStatus, reorderTasks } from "./tasks";
 import type { AppSession } from "./session";
 
@@ -9,6 +18,7 @@ const cleanupProjects: number[] = [];
 afterEach(async () => {
   for (const id of cleanupProjects.splice(0)) {
     await deleteAllTasksForProject(id);
+    await deleteAllAssignmentsForProject(id);
     await deleteTestProject(id);
   }
   for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
@@ -52,5 +62,33 @@ describe("tasks data layer", () => {
     await createTask(ownerSession(owner.id), project.id, "Demonter tag");
 
     await expect(listTasks(carpenterSession(carpenter.id), project.id)).rejects.toThrow("Not authorized");
+  });
+
+  it("allows an assigned carpenter to complete a task", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const task = await createTask(ownerSession(owner.id), project.id, "Demonter tag");
+
+    const updated = await updateTaskStatus(carpenterSession(carpenter.id), task.id, "completed");
+    expect(updated.status).toBe("completed");
+  });
+
+  it("rejects an unassigned carpenter from completing a task", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const task = await createTask(ownerSession(owner.id), project.id, "Demonter tag");
+
+    await expect(updateTaskStatus(carpenterSession(carpenter.id), task.id, "completed")).rejects.toThrow(
+      "Not authorized"
+    );
   });
 });

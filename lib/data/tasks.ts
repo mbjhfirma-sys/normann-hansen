@@ -29,7 +29,6 @@ export async function updateTaskStatus(
   taskId: number,
   status: "not_started" | "in_progress" | "completed"
 ) {
-  requireOwner(session);
   const [existing] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
   if (!existing) throw new Error("Task not found");
   await getProjectDetail(session, existing.projectId);
