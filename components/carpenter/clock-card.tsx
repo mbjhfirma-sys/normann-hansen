@@ -119,9 +119,20 @@ export function ClockCard({
       {status === "on_break" && openEntry && (
         <>
           <p className="font-body-md text-body-md text-on-surface-variant">Pause fra {openEntry.projectName}</p>
-          <Button type="button" className="w-full" disabled={isPending} onClick={() => run(endBreakAction)}>
-            Genoptag arbejde
-          </Button>
+          <div className="flex gap-2">
+            <Button type="button" className="flex-1" disabled={isPending} onClick={() => run(endBreakAction)}>
+              Genoptag arbejde
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              className="flex-1"
+              disabled={isPending}
+              onClick={() => run(clockOutAction)}
+            >
+              Afslut arbejdsdag
+            </Button>
+          </div>
         </>
       )}
 
