@@ -7,6 +7,7 @@ import { TeamStatusList } from "@/components/dashboard/team-status-list";
 import { TodayProjects } from "@/components/dashboard/today-projects";
 import { NeedsAttention, type AttentionItem } from "@/components/dashboard/needs-attention";
 import { copenhagenDateString, formatCopenhagenDayLabel } from "@/lib/time";
+import { buildScheduledStartByUserId } from "@/lib/dashboard";
 
 function todayISO(): string {
   return copenhagenDateString(new Date());
@@ -39,12 +40,7 @@ export default async function DashboardPage() {
 
   // No new lib/data query: derive each carpenter's scheduled start time for
   // today from the same weekSchedule/todayEntries data already fetched above.
-  const scheduledStartByUserId = new Map<number, string>();
-  for (const entry of todayEntries) {
-    if (!scheduledStartByUserId.has(entry.userId)) {
-      scheduledStartByUserId.set(entry.userId, entry.startTime);
-    }
-  }
+  const scheduledStartByUserId = buildScheduledStartByUserId(todayEntries);
 
   const todayProjectsMap = new Map<
     number,
