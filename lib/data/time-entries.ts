@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lt, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
@@ -209,36 +209,17 @@ export async function getMissingRegistrations(session: AppSession) {
   return uniqueScheduled.filter((s) => !registeredUserIds.has(s.userId));
 }
 
-export async function getDayEntries(session: AppSession, userId: number, date: string) {
-  requireOwner(session);
-  const dayStart = copenhagenDateTimeToUTC(date, "00:00");
-  const dayEnd = copenhagenDateTimeToUTC(date, "23:59");
-
-  return db
-    .select({
-      id: timeEntries.id,
-      type: timeEntries.type,
-      startedAt: timeEntries.startedAt,
-      endedAt: timeEntries.endedAt,
-      projectId: timeEntries.projectId,
-      projectName: projects.name,
-    })
-    .from(timeEntries)
-    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
-    .where(and(eq(timeEntries.userId, userId), gte(timeEntries.startedAt, dayStart), lte(timeEntries.startedAt, dayEnd)));
-}
-
 export async function updateTimeEntry(
   session: AppSession,
   entryId: number,
-  changes: { date: string; startTime: string; endTime: string }
+  changes: { date: string; startTime: string; endTime: string; activity?: string }
 ) {
   requireOwner(session);
   const startedAt = copenhagenDateTimeToUTC(changes.date, changes.startTime);
   const endedAt = copenhagenDateTimeToUTC(changes.date, changes.endTime);
   const [entry] = await db
     .update(timeEntries)
-    .set({ startedAt, endedAt })
+    .set({ startedAt, endedAt, activity: changes.activity })
     .where(eq(timeEntries.id, entryId))
     .returning();
   if (!entry) throw new Error("Time entry not found");
@@ -247,16 +228,52 @@ export async function updateTimeEntry(
 
 export async function createTimeEntry(
   session: AppSession,
-  data: { userId: number; projectId: number; date: string; startTime: string; endTime: string }
+  data: { userId: number; projectId: number; date: string; startTime: string; endTime: string; activity?: string }
 ) {
   requireOwner(session);
   const startedAt = copenhagenDateTimeToUTC(data.date, data.startTime);
   const endedAt = copenhagenDateTimeToUTC(data.date, data.endTime);
   const [entry] = await db
     .insert(timeEntries)
-    .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt })
+    .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt, activity: data.activity })
     .returning();
   return entry;
+}
+
+function weekEndOf(weekStart: string): string {
+  const d = new Date(weekStart + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 6);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function listWeekTimeEntriesForReview(session: AppSession, weekStart: string) {
+  requireOwner(session);
+  const start = copenhagenDateTimeToUTC(weekStart, "00:00");
+  const end = copenhagenDateTimeToUTC(weekEndOf(weekStart), "23:59");
+
+  return db
+    .select({
+      id: timeEntries.id,
+      userId: timeEntries.userId,
+      userName: users.name,
+      projectId: timeEntries.projectId,
+      projectName: projects.name,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      activity: timeEntries.activity,
+      approvalStatus: timeEntries.approvalStatus,
+    })
+    .from(timeEntries)
+    .innerJoin(users, eq(timeEntries.userId, users.id))
+    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, start), lte(timeEntries.startedAt, end)))
+    .orderBy(desc(timeEntries.startedAt));
+}
+
+export async function approveTimeEntries(session: AppSession, entryIds: number[]) {
+  requireOwner(session);
+  if (entryIds.length === 0) return;
+  await db.update(timeEntries).set({ approvalStatus: "approved" }).where(inArray(timeEntries.id, entryIds));
 }
 
 export async function getMyStatus(session: AppSession) {

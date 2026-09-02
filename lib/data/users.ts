@@ -80,17 +80,6 @@ export async function getMyWeekHours(session: AppSession, weekStart: string) {
   return computeWeekHours(session.user.id, weekStart);
 }
 
-export async function getWeeklyHoursTable(session: AppSession, weekStart: string) {
-  requireOwner(session);
-  const carpenters = await db.select().from(users).where(eq(users.role, "carpenter"));
-  return Promise.all(
-    carpenters.map(async (carpenter) => {
-      const { days, totalMinutes } = await getEmployeeWeekHours(session, carpenter.id, weekStart);
-      return { user: { id: carpenter.id, name: carpenter.name }, days, totalMinutes };
-    })
-  );
-}
-
 export async function getEmployeeProjects(session: AppSession, userId: number) {
   requireOwner(session);
   return db

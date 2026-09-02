@@ -6,9 +6,10 @@ import {
   getProjectHours,
   getTodayTotalMinutes,
   getMissingRegistrations,
-  getDayEntries,
+  listWeekTimeEntriesForReview,
   updateTimeEntry,
   createTimeEntry,
+  approveTimeEntries,
   getMyStatus,
   clockIn,
   startBreak,
@@ -189,7 +190,7 @@ describe("getMissingRegistrations", () => {
   });
 });
 
-describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
+describe("listWeekTimeEntriesForReview / createTimeEntry / updateTimeEntry / approveTimeEntries", () => {
   const cleanupUsers: number[] = [];
   const cleanupProjects: number[] = [];
 
@@ -200,7 +201,7 @@ describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
 
-  it("creates a manual entry, lists it for that day, then updates its times", async () => {
+  it("creates a manual entry (pending by default), lists it for the week, updates it, then approves it", async () => {
     const owner = await createTestUser({ role: "owner" });
     cleanupUsers.push(owner.id);
     const carpenter = await createTestUser({ role: "carpenter" });
@@ -215,41 +216,53 @@ describe("getDayEntries / createTimeEntry / updateTimeEntry", () => {
       date: "2026-09-07",
       startTime: "07:00",
       endTime: "15:00",
+      activity: "Tømrerarbejde - Tag",
     });
+    expect(created.approvalStatus).toBe("pending");
 
-    const dayEntries = await getDayEntries(session, carpenter.id, "2026-09-07");
-    expect(dayEntries.some((e) => e.id === created.id && e.projectName === project.name)).toBe(true);
+    const weekEntries = await listWeekTimeEntriesForReview(session, "2026-09-07");
+    const found = weekEntries.find((e) => e.id === created.id);
+    expect(found).toBeDefined();
+    expect(found!.projectName).toBe(project.name);
+    expect(found!.activity).toBe("Tømrerarbejde - Tag");
+    expect(found!.approvalStatus).toBe("pending");
 
     const updated = await updateTimeEntry(session, created.id, {
       date: "2026-09-07",
       startTime: "08:00",
       endTime: "16:00",
+      activity: "Gipsmontage",
     });
     expect(updated.id).toBe(created.id);
 
-    const afterUpdate = await getDayEntries(session, carpenter.id, "2026-09-07");
-    const found = afterUpdate.find((e) => e.id === created.id);
-    expect(found).toBeDefined();
+    const afterUpdate = await listWeekTimeEntriesForReview(session, "2026-09-07");
+    const foundAfterUpdate = afterUpdate.find((e) => e.id === created.id);
+    expect(foundAfterUpdate!.activity).toBe("Gipsmontage");
     // Round-trip through the same Copenhagen conversion used to create it —
     // confirms the stored instant reflects the updated wall-clock time.
     const { formatCopenhagenTime } = await import("@/lib/time");
-    expect(formatCopenhagenTime(found!.startedAt)).toBe("08:00");
+    expect(formatCopenhagenTime(foundAfterUpdate!.startedAt)).toBe("08:00");
+
+    await approveTimeEntries(session, [created.id]);
+    const afterApprove = await listWeekTimeEntriesForReview(session, "2026-09-07");
+    expect(afterApprove.find((e) => e.id === created.id)!.approvalStatus).toBe("approved");
   });
 
-  it("rejects a carpenter session on all three functions", async () => {
+  it("rejects a carpenter session on all four functions", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
     const project = await createTestProject();
     cleanupProjects.push(project.id);
     const session = carpenterSessionFor(carpenter.id);
 
-    await expect(getDayEntries(session, carpenter.id, "2026-09-07")).rejects.toThrow("Not authorized");
+    await expect(listWeekTimeEntriesForReview(session, "2026-09-07")).rejects.toThrow("Not authorized");
     await expect(
       createTimeEntry(session, { userId: carpenter.id, projectId: project.id, date: "2026-09-07", startTime: "07:00", endTime: "15:00" })
     ).rejects.toThrow("Not authorized");
     await expect(updateTimeEntry(session, 1, { date: "2026-09-07", startTime: "07:00", endTime: "15:00" })).rejects.toThrow(
       "Not authorized"
     );
+    await expect(approveTimeEntries(session, [1])).rejects.toThrow("Not authorized");
   });
 });
 
