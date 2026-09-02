@@ -16,11 +16,12 @@ const STATUS_VARIANT: Record<string, "primary" | "neutral"> = {
 
 interface ProjectCardProps {
   project: { id: number; name: string; address: string; status: string; startDate: string | null; endDate: string | null };
+  basePath?: string;
 }
 
-export function ProjectCard({ project }: ProjectCardProps) {
+export function ProjectCard({ project, basePath = "/projekter" }: ProjectCardProps) {
   return (
-    <Link href={`/projekter/${project.id}`}>
+    <Link href={`${basePath}/${project.id}`}>
       <Card className="p-6 hover:shadow-md transition-shadow">
         <div className="flex justify-between items-start mb-3">
           <h3 className="font-title-lg text-title-lg text-on-surface">{project.name}</h3>
