@@ -59,9 +59,12 @@ Two authorization shapes:
   `tasks.ts` all route their project-scoped reads *and* mutations through it, so a
   mutation can never touch a project the caller cannot see.
 
-Phase 1 ships exactly one owner account, so the carpenter paths are not yet
-exercised in the product — but they are the contract Phase 3 will rely on. Keep new
-`lib/data` functions consistent with it.
+A third shape covers self-scoped carpenter functions (`getMyStatus`, `clockIn`/
+`startBreak`/`endBreak`/`clockOut`, `getMyWeekHours`, `getMyWeekSchedule`,
+`listMyProjects`): no `userId` parameter at all — every one derives its scope
+from `session.user.id`, so there is no call site that could pass an arbitrary
+user's id. `clockIn` additionally checks `project_assignments` before opening
+a work entry, since the project id *is* caller-supplied there.
 
 ### Routing and auth
 
@@ -71,10 +74,18 @@ exercised in the product — but they are the contract Phase 3 will rely on. Kee
 - `lib/data/session.ts` exposes `requireSession()` and `requireOwnerSession()` —
   this is how pages and server actions obtain the `AppSession` they pass into
   `lib/data` functions.
-- `app/(owner)/*` is the owner-only surface, gated **twice** (defense-in-depth):
-  `middleware.ts` redirects non-owners off `/dashboard`, `/kalender`, `/projekter`,
-  `/medarbejdere`, `/timer` to `/kommer-snart`, and `app/(owner)/layout.tsx`
-  re-checks the session server-side and redirects to `/login`.
+- `app/(owner)/*` and `app/(carpenter)/*` are gated **twice** each
+  (defense-in-depth): `middleware.ts` redirects a non-owner off the owner
+  prefixes (`/dashboard`, `/kalender`, `/projekter`, `/medarbejdere`, `/timer`,
+  `/indstillinger`) to `/hjem`, and a non-carpenter off the carpenter prefixes
+  (`/hjem`, `/mit-kalender`, `/mine-projekter`, `/mine-timer`) to `/dashboard`;
+  each route group's own `layout.tsx` re-checks the session server-side and
+  redirects to `/login`. Route groups don't create separate URL namespaces, so
+  the carpenter routes use their own paths throughout rather than reusing
+  `/kalender`, `/projekter`, `/timer`.
+- After login, `app/page.tsx` resolves the actual landing route by role
+  (`owner` → `/dashboard`, `carpenter` → `/hjem`) — `app/login/actions.ts`
+  redirects to `/` and lets it decide, rather than hardcoding a destination.
 - Unauthenticated requests are redirected to `/login` by the middleware.
 
 ### Data flow
@@ -128,14 +139,25 @@ rotate them before any deployment with real users.
 with drag-to-move), Projekter list + create, and Project Detail's six tabs
 (Overblik, Opgaver, Timer, Billeder, Dokumenter, Noter).
 
-**Phase 2 (this branch) — built:** Medarbejdere (employee list + create dialog,
-per-employee detail with Oversigt/Kalender/Timer/Projekter tabs), company-wide
-Timer overview (`/timer`, weekly MAN–FRE + total table with click-to-drill-down
-into a day's entries — edit existing work entries or add new ones), and
-Indstillinger (company profile form + password change).
+**Phase 2 — built:** Medarbejdere (employee list + create dialog, per-employee
+detail with Oversigt/Kalender/Timer/Projekter tabs), company-wide Timer overview
+(`/timer`, weekly MAN–FRE + total table with click-to-drill-down into a day's
+entries — edit existing work entries or add new ones), and Indstillinger
+(company profile form + password change).
 
-**Not built yet:** Phase 3 (the entire carpenter mobile experience: clock-in/out,
-break tracking, task completion) — carpenters currently land on `/kommer-snart`.
+**Phase 3 (this branch) — built:** the carpenter mobile experience under
+`app/(carpenter)/...`, its own bottom-tab-nav route group: Hjem (clock-in/out
+via `getMyStatus` + `clockIn`/`startBreak`/`endBreak`/`clockOut`, project
+picked from today's schedule or falling back to all assigned projects), Mit
+Kalender (read-only own-schedule list), Mine Projekter (assigned-projects grid
++ five-tab detail — Overblik/Opgaver/Billeder/Dokumenter/Noter, reusing
+`PhotoGallery`/`NoteList`/`DocumentList` via injected server-action props
+rather than duplicating them), and Mine Timer (own weekly hours, read-only).
+`/kommer-snart` is gone — carpenters now have a real landing page.
+
+**Not built yet:** nothing scoped — Phase 3 was the last phase in the original
+plan. Future work (offline support, push notifications, etc.) would need its
+own spec.
 
 Scope and design live in
 `docs/superpowers/specs/2026-08-31-normann-hansen-phase1-design.md` and
