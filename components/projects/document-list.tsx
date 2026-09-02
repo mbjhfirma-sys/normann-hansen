@@ -2,7 +2,6 @@
 
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { uploadDocumentAction } from "@/app/(owner)/projekter/[id]/dokumenter/actions";
 
 interface Document {
   id: number;
@@ -10,25 +9,35 @@ interface Document {
   filename: string;
 }
 
-export function DocumentList({ projectId, documents }: { projectId: number; documents: Document[] }) {
+export function DocumentList({
+  projectId,
+  documents,
+  onUpload,
+}: {
+  projectId: number;
+  documents: Document[];
+  onUpload?: (projectId: number, formData: FormData) => Promise<void>;
+}) {
   const { showToast } = useToast();
 
   return (
     <div className="space-y-gutter">
-      <form
-        className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
-        action={async (formData) => {
-          try {
-            await uploadDocumentAction(projectId, formData);
-            showToast("Dokument uploadet");
-          } catch {
-            showToast("Kunne ikke uploade dokumentet", "error");
-          }
-        }}
-      >
-        <input type="file" name="file" required className="font-body-md text-body-md" />
-        <Button type="submit">Upload</Button>
-      </form>
+      {onUpload && (
+        <form
+          className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
+          action={async (formData) => {
+            try {
+              await onUpload(projectId, formData);
+              showToast("Dokument uploadet");
+            } catch {
+              showToast("Kunne ikke uploade dokumentet", "error");
+            }
+          }}
+        >
+          <input type="file" name="file" required className="font-body-md text-body-md" />
+          <Button type="submit">Upload</Button>
+        </form>
+      )}
 
       {documents.length === 0 ? (
         <p className="font-body-md text-body-md text-on-surface-variant">Ingen dokumenter endnu.</p>

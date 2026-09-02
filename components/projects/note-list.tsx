@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { addNoteAction } from "@/app/(owner)/projekter/[id]/noter/actions";
 
 interface Note {
   id: number;
@@ -16,7 +15,15 @@ function formatTimestamp(date: Date): string {
   return new Date(date).toLocaleString("da-DK", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export function NoteList({ projectId, initialNotes }: { projectId: number; initialNotes: Note[] }) {
+export function NoteList({
+  projectId,
+  initialNotes,
+  onAdd,
+}: {
+  projectId: number;
+  initialNotes: Note[];
+  onAdd: (projectId: number, body: string) => Promise<Note>;
+}) {
   const [notes, setNotes] = useState(initialNotes);
   const [body, setBody] = useState("");
   const [, startTransition] = useTransition();
@@ -26,7 +33,7 @@ export function NoteList({ projectId, initialNotes }: { projectId: number; initi
     const text = body.trim();
     setBody("");
     startTransition(async () => {
-      const note = await addNoteAction(projectId, text);
+      const note = await onAdd(projectId, text);
       setNotes((prev) => [note, ...prev]);
     });
   }

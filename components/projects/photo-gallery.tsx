@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { uploadPhotoAction } from "@/app/(owner)/projekter/[id]/billeder/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -12,7 +11,15 @@ interface Photo {
   note: string | null;
 }
 
-export function PhotoGallery({ projectId, photos }: { projectId: number; photos: Photo[] }) {
+export function PhotoGallery({
+  projectId,
+  photos,
+  onUpload,
+}: {
+  projectId: number;
+  photos: Photo[];
+  onUpload: (projectId: number, formData: FormData) => Promise<void>;
+}) {
   const [preview, setPreview] = useState<Photo | null>(null);
   const { showToast } = useToast();
 
@@ -22,7 +29,7 @@ export function PhotoGallery({ projectId, photos }: { projectId: number; photos:
         className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
         action={async (formData) => {
           try {
-            await uploadPhotoAction(projectId, formData);
+            await onUpload(projectId, formData);
             showToast("Billede uploadet");
           } catch {
             showToast("Kunne ikke uploade billedet", "error");

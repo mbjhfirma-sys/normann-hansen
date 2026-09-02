@@ -3,15 +3,11 @@ import { render, screen } from "@testing-library/react";
 import { ToastProvider } from "@/components/ui/toast";
 import { DocumentList } from "./document-list";
 
-vi.mock("@/app/(owner)/projekter/[id]/dokumenter/actions", () => ({
-  uploadDocumentAction: vi.fn().mockResolvedValue(undefined),
-}));
-
 describe("DocumentList", () => {
   it("shows the empty state when there are no documents", () => {
     render(
       <ToastProvider>
-        <DocumentList projectId={1} documents={[]} />
+        <DocumentList projectId={1} documents={[]} onUpload={vi.fn()} />
       </ToastProvider>
     );
     expect(screen.getByText("Ingen dokumenter endnu.")).toBeInTheDocument();
@@ -23,9 +19,19 @@ describe("DocumentList", () => {
         <DocumentList
           projectId={1}
           documents={[{ id: 1, blobUrl: "https://blob.test/tegning.pdf", filename: "tegning.pdf" }]}
+          onUpload={vi.fn()}
         />
       </ToastProvider>
     );
     expect(screen.getByText("tegning.pdf").closest("a")).toHaveAttribute("href", "https://blob.test/tegning.pdf");
+  });
+
+  it("hides the upload form when no onUpload handler is given", () => {
+    render(
+      <ToastProvider>
+        <DocumentList projectId={1} documents={[]} />
+      </ToastProvider>
+    );
+    expect(screen.queryByText("Upload")).not.toBeInTheDocument();
   });
 });

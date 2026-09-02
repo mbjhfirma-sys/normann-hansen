@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { eq } from "drizzle-orm";
 import {
   deriveStatus,
   getTodayTeamStatus,
@@ -261,7 +262,12 @@ describe("clock in/out", () => {
 
   afterEach(async () => {
     assertTestDatabase();
-    await db.delete(timeEntries);
+    // Scoped to this describe block's own users, unlike the blanket
+    // db.delete(timeEntries) elsewhere in this file — this suite's tests use
+    // real wall-clock timestamps (clockIn/etc. call `new Date()`), so a
+    // blanket delete here would race with concurrently-running test files
+    // asserting on their own timeEntries rows.
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) {
       await deleteAllAssignmentsForProject(id);
       await deleteTestProject(id);
