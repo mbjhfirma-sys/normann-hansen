@@ -11,6 +11,8 @@ const NAV_ITEMS = [
   { href: "/timer", label: "Timer", icon: "timer" },
 ];
 
+const FOOTER_ITEMS = [{ href: "/indstillinger", label: "Indstillinger", icon: "settings" }];
+
 export function Sidebar() {
   const pathname = usePathname();
 
@@ -28,6 +30,28 @@ export function Sidebar() {
       <div className="flex-1 overflow-y-auto">
         <ul className="space-y-1">
           {NAV_ITEMS.map((item) => {
+            const isActive = pathname.startsWith(item.href);
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  className={
+                    isActive
+                      ? "flex items-center px-container-padding py-3 text-primary font-bold border-r-4 border-primary bg-surface-container"
+                      : "flex items-center px-container-padding py-3 text-on-surface-variant hover:bg-surface-container-high transition-colors duration-200"
+                  }
+                >
+                  <span className="material-symbols-outlined mr-3">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="mt-auto pt-2 border-t border-surface-variant">
+        <ul className="space-y-1">
+          {FOOTER_ITEMS.map((item) => {
             const isActive = pathname.startsWith(item.href);
             return (
               <li key={item.href}>

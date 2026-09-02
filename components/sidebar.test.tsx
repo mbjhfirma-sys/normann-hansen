@@ -23,4 +23,9 @@ describe("Sidebar", () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });
+
+  it("renders the settings link in the footer", () => {
+    render(<Sidebar />);
+    expect(screen.getByText("Indstillinger").closest("a")).toHaveAttribute("href", "/indstillinger");
+  });
 });

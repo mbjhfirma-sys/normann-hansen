@@ -1,7 +1,7 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
-const OWNER_PREFIXES = ["/dashboard", "/kalender", "/projekter", "/medarbejdere", "/timer"];
+const OWNER_PREFIXES = ["/dashboard", "/kalender", "/projekter", "/medarbejdere", "/timer", "/indstillinger"];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
