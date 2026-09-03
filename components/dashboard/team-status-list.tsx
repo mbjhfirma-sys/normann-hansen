@@ -2,7 +2,19 @@ import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import type { TeamMemberStatus } from "@/lib/data/time-entries";
-import { TEAM_MEMBER_STATUS_LABELS as STATUS_LABELS, TEAM_MEMBER_STATUS_DOT_CLASSES as STATUS_DOT_CLASSES } from "@/lib/status-labels";
+import { TEAM_MEMBER_STATUS_LABELS as STATUS_LABELS, TEAM_MEMBER_STATUS_DOT_CLASSES } from "@/lib/status-labels";
+
+// Dashboard-only override: the mockup renders "Pause" status dots with
+// bg-tertiary (the same treatment the carpenter side's own on_break state
+// uses in components/carpenter/status-card.tsx), but the shared
+// TEAM_MEMBER_STATUS_DOT_CLASSES constant still maps on_break to the older
+// bg-primary/50 because Medarbejdere (out of this pilot's scope) depends on
+// that value unchanged. Override on_break locally here rather than touching
+// lib/status-labels.ts.
+const STATUS_DOT_CLASSES: Record<TeamMemberStatus, string> = {
+  ...TEAM_MEMBER_STATUS_DOT_CLASSES,
+  on_break: "bg-tertiary",
+};
 
 interface TeamStatusListProps {
   members: {

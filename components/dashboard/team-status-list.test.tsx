@@ -104,4 +104,25 @@ describe("TeamStatusList", () => {
     render(<TeamStatusList members={[]} />);
     expect(screen.getByRole("link", { name: "Se Alle" })).toHaveAttribute("href", "/medarbejdere");
   });
+
+  it("renders the on_break status dot as bg-tertiary, matching the carpenter side's own on_break treatment, not the shared lib/status-labels.ts bg-primary/50", () => {
+    const { container } = render(
+      <TeamStatusList
+        members={[
+          {
+            user: { id: 5, name: "Lars Petersen", avatarUrl: null },
+            status: "on_break",
+            currentProjectName: "Nyt tag",
+            startTime: "07:02",
+            scheduledStart: "07:00",
+          },
+        ]}
+      />
+    );
+    const dots = container.querySelectorAll(".bg-tertiary");
+    // Both the avatar-corner status ring and the inline text-row dot should
+    // pick up the override.
+    expect(dots).toHaveLength(2);
+    expect(container.querySelectorAll(".bg-primary\\/50")).toHaveLength(0);
+  });
 });
