@@ -167,9 +167,11 @@ export function StatusCard({ status, openEntry, scheduledProjects, myProjects, t
     );
   }
 
-  // not_started / absent share the same neutral shell.
+  // not_started / absent share the same neutral shell. Same shadow-md weight
+  // as the working/on_break shell (only "finished" is explicitly the
+  // lighter one per the brief) — just the accent border and label change.
   return (
-    <section className="bg-surface-container-lowest rounded-xl shadow-sm p-6 border-l-4 border-outline-variant">
+    <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-outline-variant">
       <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider mb-4">
         KLAR TIL AT STARTE
       </h2>
