@@ -301,11 +301,14 @@ describe("clock in/out", () => {
     status = await getMyStatus(session);
     expect(status.status).toBe("working");
     expect(status.openEntry?.id).toBe(work.id);
+    expect(status.openEntry?.startedAt).toBeInstanceOf(Date);
+    expect(status.openEntry?.startedAt.getTime()).toBe(work.startedAt.getTime());
 
     const brk = await startBreak(session);
     expect(brk.type).toBe("break");
     status = await getMyStatus(session);
     expect(status.status).toBe("on_break");
+    expect(status.openEntry?.startedAt.getTime()).toBe(brk.startedAt.getTime());
 
     const resumed = await endBreak(session);
     expect(resumed.type).toBe("work");

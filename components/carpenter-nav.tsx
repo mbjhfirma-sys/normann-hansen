@@ -23,11 +23,16 @@ export function CarpenterNav() {
             key={item.href}
             href={item.href}
             className={clsx(
-              "flex-1 flex flex-col items-center justify-center gap-0.5",
-              isActive ? "text-primary" : "text-on-surface-variant"
+              "flex-1 flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 mx-1.5 transition-colors",
+              isActive ? "bg-primary-container text-on-primary-container" : "text-on-surface-variant"
             )}
           >
-            <span className="material-symbols-outlined">{item.icon}</span>
+            <span
+              className="material-symbols-outlined"
+              style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
+            >
+              {item.icon}
+            </span>
             <span className="font-label-md text-label-md">{item.label}</span>
           </Link>
         );

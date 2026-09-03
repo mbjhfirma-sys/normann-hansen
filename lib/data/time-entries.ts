@@ -322,7 +322,13 @@ export async function getMyStatus(session: AppSession) {
   return {
     status,
     openEntry: openEntry
-      ? { id: openEntry.id, type: openEntry.type, projectId: openEntry.projectId, projectName: openEntry.projectName }
+      ? {
+          id: openEntry.id,
+          type: openEntry.type,
+          projectId: openEntry.projectId,
+          projectName: openEntry.projectName,
+          startedAt: openEntry.startedAt,
+        }
       : null,
     scheduledProjects: todaySchedule.map((s) => ({ id: s.projectId, name: s.projectName })),
     totalWorkMinutesToday,
