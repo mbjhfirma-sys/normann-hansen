@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
 import { listWeekTimeEntriesForReview } from "@/lib/data/time-entries";
 import { listCarpenters } from "@/lib/data/users";
@@ -42,33 +41,18 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-gutter">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="font-headline-lg text-headline-lg font-bold text-on-background">Tidsregistrering</h2>
-          <p className="font-body-md text-body-md text-on-surface-variant mt-1">{formatWeekLabel(weekStart)}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/timer?week=${getMondayOf(new Date())}`}
-            className="px-3 py-1.5 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface-variant"
-          >
-            I dag
-          </Link>
-          <Link
-            href={`/timer?week=${addWeeks(weekStart, -1)}`}
-            className="px-3 py-1.5 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface-variant"
-          >
-            Forrige
-          </Link>
-          <Link
-            href={`/timer?week=${addWeeks(weekStart, 1)}`}
-            className="px-3 py-1.5 rounded-lg border border-outline-variant font-label-md text-label-md text-on-surface-variant"
-          >
-            Næste
-          </Link>
-        </div>
-      </div>
-      <TimerReviewTable key={weekStart} entries={entries} carpenters={carpenters} projects={projects} weekStart={weekStart} />
+      <TimerReviewTable
+        key={weekStart}
+        title="Tidsregistrering"
+        weekLabel={formatWeekLabel(weekStart)}
+        todayHref={`/timer?week=${getMondayOf(new Date())}`}
+        prevHref={`/timer?week=${addWeeks(weekStart, -1)}`}
+        nextHref={`/timer?week=${addWeeks(weekStart, 1)}`}
+        entries={entries}
+        carpenters={carpenters}
+        projects={projects}
+        weekStart={weekStart}
+      />
     </div>
   );
 }

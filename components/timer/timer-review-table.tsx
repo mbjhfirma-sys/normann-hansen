@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { approveTimeEntriesAction } from "@/app/(owner)/timer/actions";
 import { TimeEntryDialog, type TimeEntryDialogState } from "./time-entry-dialog";
+import { TimerPageHeader } from "./timer-page-header";
 
 type ApprovalStatus = "pending" | "approved";
 
@@ -79,11 +79,21 @@ function downloadCsv(csv: string, filename: string) {
 }
 
 export function TimerReviewTable({
+  title,
+  weekLabel,
+  todayHref,
+  prevHref,
+  nextHref,
   entries,
   carpenters,
   projects,
   weekStart,
 }: {
+  title: string;
+  weekLabel: string;
+  todayHref: string;
+  prevHref: string;
+  nextHref: string;
   entries: TimeEntryRow[];
   carpenters: Carpenter[];
   projects: Project[];
@@ -165,25 +175,17 @@ export function TimerReviewTable({
 
   return (
     <div className="space-y-section-gap">
-      <div className="flex gap-3 w-full md:w-auto md:justify-end">
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="flex-1 md:flex-none px-4 py-2 border border-outline-variant rounded-lg text-on-surface-variant font-body-md text-body-md hover:bg-surface-container-low transition-colors flex items-center justify-center gap-2"
-        >
-          <span className="material-symbols-outlined text-[18px]">download</span>
-          Eksportér CSV
-        </button>
-        <button
-          type="button"
-          onClick={handleApproveSelected}
-          disabled={selectedIds.size === 0 || approving}
-          className="flex-1 md:flex-none px-4 py-2 bg-primary text-on-primary rounded-lg font-body-md text-body-md hover:bg-on-primary-fixed-variant transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <span className="material-symbols-outlined text-[18px]">check_circle</span>
-          Godkend Valgte{selectedIds.size > 0 ? ` (${selectedIds.size})` : ""}
-        </button>
-      </div>
+      <TimerPageHeader
+        title={title}
+        weekLabel={weekLabel}
+        todayHref={todayHref}
+        prevHref={prevHref}
+        nextHref={nextHref}
+        onExportCsv={handleExportCsv}
+        onApproveSelected={handleApproveSelected}
+        selectedCount={selectedIds.size}
+        approving={approving}
+      />
 
       <div className="bg-surface-container-lowest rounded-xl shadow-sm p-4 flex flex-col md:flex-row gap-4 items-end">
         <div className="w-full md:w-64">
@@ -227,9 +229,13 @@ export function TimerReviewTable({
             ))}
           </select>
         </div>
-        <Button type="button" variant="secondary" onClick={() => setDialogState({ mode: "create", defaultDate: weekStart })}>
+        <button
+          type="button"
+          onClick={() => setDialogState({ mode: "create", defaultDate: weekStart })}
+          className="px-4 py-2 border border-outline-variant rounded-lg text-on-surface-variant font-body-md text-body-md hover:bg-surface-container-low transition-colors"
+        >
           + Ny registrering
-        </Button>
+        </button>
       </div>
 
       <div className="bg-surface-container-lowest rounded-xl shadow-md overflow-hidden">
