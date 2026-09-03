@@ -5,6 +5,7 @@ import { getMyWeekSchedule } from "@/lib/data/schedule";
 import { listTasks } from "@/lib/data/tasks";
 import { getMondayOf } from "@/lib/calendar-week";
 import { copenhagenDateString, formatCopenhagenDayLabel } from "@/lib/time";
+import { resolveActiveProjectId } from "@/lib/carpenter-home";
 import { StatusCard } from "@/components/carpenter/status-card";
 import { TodayWorkCard } from "@/components/carpenter/today-work-card";
 import { TodaysTasks } from "@/components/carpenter/todays-tasks";
@@ -29,7 +30,7 @@ export default async function CarpenterHomePage() {
   // into if there is one, otherwise the earliest-starting project scheduled
   // for today (only genuinely ambiguous when neither applies, in which case
   // there's nothing to show and the card is omitted below).
-  const activeProjectId = todaySchedule[0]?.projectId ?? status.openEntry?.projectId ?? null;
+  const activeProjectId = resolveActiveProjectId(status.openEntry?.projectId, todaySchedule);
 
   let crew: { id: number; name: string }[] = [];
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
