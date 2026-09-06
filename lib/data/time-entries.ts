@@ -375,7 +375,9 @@ export async function getMyStatus(session: AppSession) {
           startedAt: openEntry.startedAt,
         }
       : null,
-    scheduledProjects: todaySchedule.map((s) => ({ id: s.projectId, name: s.projectName })),
+    // Dedupe by project: a carpenter with two shifts on the same project today
+    // (e.g. a split morning/afternoon booking) would otherwise list it twice.
+    scheduledProjects: [...new Map(todaySchedule.map((s) => [s.projectId, { id: s.projectId, name: s.projectName }])).values()],
     totalWorkMinutesToday,
   };
 }
