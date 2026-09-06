@@ -4,13 +4,16 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { approveTimeEntriesAction } from "@/app/(owner)/timer/actions";
 import { TimeEntryDialog, type TimeEntryDialogState } from "./time-entry-dialog";
 import { TimerPageHeader } from "./timer-page-header";
+import { ApprovalLog, type TimeEntryActivityItem } from "./approval-log";
 
 type ApprovalStatus = "pending" | "approved";
+type StatusFilter = "all" | "pending" | "approved" | "overtime";
+
+const OVERTIME_THRESHOLD_HOURS = 8;
 
 interface Carpenter {
   id: number;
@@ -37,12 +40,6 @@ interface TimeEntryRow {
 }
 
 const PAGE_SIZE = 10;
-
-const STATUS_FILTERS: { value: "pending" | "approved" | "all"; label: string }[] = [
-  { value: "pending", label: "Afventer Godkendelse" },
-  { value: "approved", label: "Godkendt" },
-  { value: "all", label: "Alle" },
-];
 
 function escapeCsvField(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
@@ -88,6 +85,7 @@ export function TimerReviewTable({
   carpenters,
   projects,
   weekStart,
+  activity,
 }: {
   title: string;
   weekLabel: string;
@@ -98,23 +96,33 @@ export function TimerReviewTable({
   carpenters: Carpenter[];
   projects: Project[];
   weekStart: string;
+  activity: TimeEntryActivityItem[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState<number | "all">("all");
-  const [statusFilter, setStatusFilter] = useState<"pending" | "approved" | "all">("pending");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [dialogState, setDialogState] = useState<TimeEntryDialogState | null>(null);
   const [approving, setApproving] = useState(false);
 
+  const pendingCount = entries.filter((e) => e.approvalStatus === "pending").length;
+  const approvedCount = entries.filter((e) => e.approvalStatus === "approved").length;
+  const overtimeCount = entries.filter((e) => e.hours > OVERTIME_THRESHOLD_HOURS).length;
+
   const filtered = useMemo(() => {
     return entries.filter((e) => {
       const matchesSearch = search.trim() === "" || e.userName.toLowerCase().includes(search.trim().toLowerCase());
       const matchesProject = projectFilter === "all" || e.projectId === projectFilter;
-      const matchesStatus = statusFilter === "all" || e.approvalStatus === statusFilter;
+      const matchesStatus =
+        statusFilter === "all"
+          ? true
+          : statusFilter === "overtime"
+            ? e.hours > OVERTIME_THRESHOLD_HOURS
+            : e.approvalStatus === statusFilter;
       return matchesSearch && matchesProject && matchesStatus;
     });
   }, [entries, search, projectFilter, statusFilter]);
@@ -185,27 +193,24 @@ export function TimerReviewTable({
         onApproveSelected={handleApproveSelected}
         selectedCount={selectedIds.size}
         approving={approving}
+        entryCount={entries.length}
       />
 
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-4 flex flex-col md:flex-row gap-4 items-end">
-        <div className="w-full md:w-64">
-          <label className="font-label-md text-label-md text-on-surface-variant block mb-1">Søg medarbejder</label>
-          <div className="relative">
-            <span className="material-symbols-outlined absolute left-3 top-2.5 text-outline text-[20px]">search</span>
-            <Input
-              className="pl-10"
-              placeholder="Navn..."
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-[10px] bg-on-surface text-surface w-full sm:w-56 min-w-0">
+            <span className="material-symbols-outlined text-[16px] opacity-70">search</span>
+            <input
               value={search}
               onChange={(e) => updateFilter(setSearch)(e.target.value)}
+              placeholder="Søg medarbejder"
+              className="flex-1 min-w-0 bg-transparent outline-none font-body-md text-body-md placeholder:opacity-60"
             />
           </div>
-        </div>
-        <div className="w-full md:w-48">
-          <label className="font-label-md text-label-md text-on-surface-variant block mb-1">Projekt</label>
           <select
             value={projectFilter}
             onChange={(e) => updateFilter(setProjectFilter)(e.target.value === "all" ? "all" : Number(e.target.value))}
-            className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-2 px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-fixed transition-all appearance-none"
+            className="bg-surface-container-lowest border border-outline-variant rounded-lg py-2 px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary transition-all"
           >
             <option value="all">Alle Projekter</option>
             {projects.map((p) => (
@@ -214,20 +219,52 @@ export function TimerReviewTable({
               </option>
             ))}
           </select>
-        </div>
-        <div className="w-full md:w-48">
-          <label className="font-label-md text-label-md text-on-surface-variant block mb-1">Status</label>
-          <select
-            value={statusFilter}
-            onChange={(e) => updateFilter(setStatusFilter)(e.target.value as "pending" | "approved" | "all")}
-            className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg py-2 px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary-fixed transition-all appearance-none"
+          <button
+            type="button"
+            onClick={() => updateFilter(setStatusFilter)("all")}
+            className={
+              statusFilter === "all"
+                ? "px-3.5 py-1.5 rounded-full bg-on-surface text-surface font-label-md text-label-md font-semibold"
+                : "px-3.5 py-1.5 rounded-full border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold"
+            }
           >
-            {STATUS_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+            Alle
+          </button>
+          <button
+            type="button"
+            onClick={() => updateFilter(setStatusFilter)("pending")}
+            className={
+              statusFilter === "pending"
+                ? "px-3.5 py-1.5 rounded-full bg-on-surface text-surface font-label-md text-label-md font-semibold"
+                : "px-3.5 py-1.5 rounded-full border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold"
+            }
+          >
+            Afventer ({pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => updateFilter(setStatusFilter)("approved")}
+            className={
+              statusFilter === "approved"
+                ? "px-3.5 py-1.5 rounded-full bg-on-surface text-surface font-label-md text-label-md font-semibold"
+                : "px-3.5 py-1.5 rounded-full border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold"
+            }
+          >
+            Godkendt ({approvedCount})
+          </button>
+          {overtimeCount > 0 && (
+            <button
+              type="button"
+              onClick={() => updateFilter(setStatusFilter)("overtime")}
+              className={
+                statusFilter === "overtime"
+                  ? "px-3.5 py-1.5 rounded-full bg-error text-on-error font-label-md text-label-md font-bold"
+                  : "px-3.5 py-1.5 rounded-full bg-error-container text-error font-label-md text-label-md font-bold"
+              }
+            >
+              ⚠ Over {OVERTIME_THRESHOLD_HOURS}t ({overtimeCount})
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -238,169 +275,181 @@ export function TimerReviewTable({
         </button>
       </div>
 
-      <div className="bg-surface-container-lowest rounded-xl shadow-md overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-surface-container-low border-b border-surface-container-high">
-                <th className="p-4 w-12">
-                  <input
-                    type="checkbox"
-                    className="rounded border-outline-variant text-primary focus:ring-primary"
-                    checked={allPageSelected}
-                    onChange={toggleSelectAll}
-                    disabled={selectablePageIds.length === 0}
-                  />
-                </th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
-                  Medarbejder
-                </th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Dato</th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Projekt</th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Aktivitet</th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider text-right">
-                  Timer
-                </th>
-                <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Status</th>
-                <th className="p-4 w-16"></th>
-              </tr>
-            </thead>
-            <tbody className="font-body-md text-body-md text-on-surface">
-              {pageEntries.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="p-8 text-center text-on-surface-variant">
-                    Ingen registreringer fundet.
-                  </td>
+      <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <div className="w-full lg:flex-1 bg-surface-container-lowest rounded-xl shadow-md overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[800px]">
+              <thead>
+                <tr className="bg-surface-container-low border-b border-surface-container-high">
+                  <th className="p-4 w-12">
+                    <input
+                      type="checkbox"
+                      className="rounded border-outline-variant text-primary focus:ring-primary"
+                      checked={allPageSelected}
+                      onChange={toggleSelectAll}
+                      disabled={selectablePageIds.length === 0}
+                    />
+                  </th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">
+                    Medarbejder
+                  </th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Dato</th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Projekt</th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Tid</th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider text-right">
+                    Timer
+                  </th>
+                  <th className="p-4 font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Status</th>
+                  <th className="p-4 w-16"></th>
                 </tr>
-              ) : (
-                pageEntries.map((entry) => {
-                  const isApproved = entry.approvalStatus === "approved";
-                  return (
-                    <tr
-                      key={entry.id}
-                      className={
-                        isApproved
-                          ? "border-b border-surface-container-high hover:bg-surface-bright transition-colors bg-surface"
-                          : "border-b border-surface-container-high hover:bg-surface-bright transition-colors"
-                      }
-                    >
-                      <td className="p-4">
-                        <input
-                          type="checkbox"
-                          className={
-                            isApproved
-                              ? "rounded border-outline-variant text-outline opacity-50"
-                              : "rounded border-outline-variant text-primary focus:ring-primary"
-                          }
-                          checked={selectedIds.has(entry.id)}
-                          onChange={() => toggleSelect(entry.id)}
-                          disabled={isApproved}
-                        />
-                      </td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-3">
-                          <Avatar name={entry.userName} imageUrl={entry.userAvatarUrl} size={32} />
-                          <span>{entry.userName}</span>
-                        </div>
-                      </td>
-                      <td className="p-4 text-on-surface-variant">{entry.dayLabel}</td>
-                      <td className="p-4">{entry.projectName}</td>
-                      <td className="p-4 text-on-surface-variant">{entry.activity || "–"}</td>
-                      <td className="p-4 text-right font-medium">{entry.hours.toFixed(1)}</td>
-                      <td className="p-4">
-                        {isApproved ? (
-                          <Badge variant="success">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#137333]" />
-                            Godkendt
-                          </Badge>
-                        ) : (
-                          <Badge variant="neutral">
-                            <span className="w-1.5 h-1.5 rounded-full bg-outline" />
-                            Afventer
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="p-4 text-right relative">
-                        <button
-                          type="button"
-                          className="text-outline hover:text-primary transition-colors"
-                          onClick={() => setOpenMenuId(openMenuId === entry.id ? null : entry.id)}
-                        >
-                          <span className="material-symbols-outlined text-[20px]">more_vert</span>
-                        </button>
-                        {openMenuId === entry.id && (
-                          <>
-                            <div className="fixed inset-0 z-10" onClick={() => setOpenMenuId(null)} />
-                            <div className="absolute right-4 top-12 z-20 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-md py-1 w-32">
-                              <button
-                                type="button"
-                                className="w-full text-left px-4 py-2 font-body-md text-body-md text-on-surface hover:bg-surface-container-low"
-                                onClick={() => {
-                                  setOpenMenuId(null);
-                                  setDialogState({
-                                    mode: "edit",
-                                    entry: {
-                                      id: entry.id,
-                                      userName: entry.userName,
-                                      projectName: entry.projectName,
-                                      date: entry.date,
-                                      startTime: entry.startTime,
-                                      endTime: entry.endTime,
-                                      activity: entry.activity,
-                                    },
-                                  });
-                                }}
-                              >
-                                Rediger
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="p-4 border-t border-surface-container-high flex justify-between items-center bg-surface-container-lowest">
-          <span className="font-body-md text-body-md text-on-surface-variant">
-            Viser {pageEntries.length} af {filtered.length} registreringer
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-            </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              </thead>
+              <tbody className="font-body-md text-body-md text-on-surface">
+                {pageEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="p-8 text-center text-on-surface-variant">
+                      Ingen registreringer fundet.
+                    </td>
+                  </tr>
+                ) : (
+                  pageEntries.map((entry) => {
+                    const isApproved = entry.approvalStatus === "approved";
+                    const isOvertime = entry.hours > OVERTIME_THRESHOLD_HOURS;
+                    return (
+                      <tr
+                        key={entry.id}
+                        className={
+                          isOvertime
+                            ? "border-b border-surface-container-high hover:bg-surface-bright transition-colors bg-[#FFF8ED]"
+                            : isApproved
+                              ? "border-b border-surface-container-high hover:bg-surface-bright transition-colors bg-surface"
+                              : "border-b border-surface-container-high hover:bg-surface-bright transition-colors"
+                        }
+                      >
+                        <td className="p-4">
+                          <input
+                            type="checkbox"
+                            className={
+                              isApproved
+                                ? "rounded border-outline-variant text-outline opacity-50"
+                                : "rounded border-outline-variant text-primary focus:ring-primary"
+                            }
+                            checked={selectedIds.has(entry.id)}
+                            onChange={() => toggleSelect(entry.id)}
+                            disabled={isApproved}
+                          />
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={entry.userName} imageUrl={entry.userAvatarUrl} size={32} />
+                            <span>{entry.userName}</span>
+                          </div>
+                        </td>
+                        <td className="p-4 text-on-surface-variant">{entry.dayLabel}</td>
+                        <td className="p-4">{entry.projectName}</td>
+                        <td className="p-4 text-on-surface-variant">
+                          {entry.startTime}–{entry.endTime}
+                        </td>
+                        <td className={`p-4 text-right font-medium ${isOvertime ? "text-[#B67300] font-bold" : ""}`}>
+                          {entry.hours.toFixed(1)}
+                          {isOvertime ? " ⚠" : ""}
+                        </td>
+                        <td className="p-4">
+                          {isApproved ? (
+                            <Badge variant="success">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#137333]" />
+                              Godkendt
+                            </Badge>
+                          ) : (
+                            <Badge variant="neutral">
+                              <span className="w-1.5 h-1.5 rounded-full bg-outline" />
+                              Afventer
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="p-4 text-right relative">
+                          <button
+                            type="button"
+                            className="text-outline hover:text-primary transition-colors"
+                            onClick={() => setOpenMenuId(openMenuId === entry.id ? null : entry.id)}
+                          >
+                            <span className="material-symbols-outlined text-[20px]">more_vert</span>
+                          </button>
+                          {openMenuId === entry.id && (
+                            <>
+                              <div className="fixed inset-0 z-10" onClick={() => setOpenMenuId(null)} />
+                              <div className="absolute right-4 top-12 z-20 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-md py-1 w-32">
+                                <button
+                                  type="button"
+                                  className="w-full text-left px-4 py-2 font-body-md text-body-md text-on-surface hover:bg-surface-container-low"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setDialogState({
+                                      mode: "edit",
+                                      entry: {
+                                        id: entry.id,
+                                        userName: entry.userName,
+                                        projectName: entry.projectName,
+                                        date: entry.date,
+                                        startTime: entry.startTime,
+                                        endTime: entry.endTime,
+                                        activity: entry.activity,
+                                      },
+                                    });
+                                  }}
+                                >
+                                  Rediger
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="p-4 border-t border-surface-container-high flex justify-between items-center bg-surface-container-lowest">
+            <span className="font-body-md text-body-md text-on-surface-variant">
+              Viser {pageEntries.length} af {filtered.length} registreringer
+            </span>
+            <div className="flex gap-2">
               <button
-                key={p}
                 type="button"
-                onClick={() => setPage(p)}
-                className={
-                  p === currentPage
-                    ? "w-8 h-8 flex items-center justify-center rounded bg-primary text-on-primary font-body-md"
-                    : "w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors font-body-md"
-                }
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {p}
+                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
               </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <span className="material-symbols-outlined text-[18px]">chevron_right</span>
-            </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPage(p)}
+                  className={
+                    p === currentPage
+                      ? "w-8 h-8 flex items-center justify-center rounded bg-primary text-on-primary font-body-md"
+                      : "w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors font-body-md"
+                  }
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="w-8 h-8 flex items-center justify-center rounded border border-outline-variant text-on-surface-variant hover:bg-surface-container-low transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+              </button>
+            </div>
           </div>
         </div>
+
+        <ApprovalLog activity={activity} />
       </div>
 
       {dialogState && (

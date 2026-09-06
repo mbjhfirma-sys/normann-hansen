@@ -1,0 +1,1 @@
+ALTER TABLE "company_settings" ADD COLUMN "weekly_hours_target" integer DEFAULT 40 NOT NULL;

@@ -41,8 +41,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     session({ session, token }) {
       // NextAuth v5 type system limitation: Session.user is typed as a sealed object
       // that doesn't match our augmentation. We assert the fields directly on the object.
+      // token.id round-trips through the JWT as a string even though it's set from a
+      // numeric user.id above - Number() here does a real conversion, not just a cast,
+      // since every session.user.id === x check downstream (e.g. DirectThread's isMine)
+      // depends on it actually being a number, not just typed as one.
       Object.assign(session.user, {
-        id: token.id as number,
+        id: Number(token.id),
         role: token.role as "owner" | "carpenter",
       });
       return session;

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const TABS = [
   { slug: "overblik", label: "Overblik" },
   { slug: "opgaver", label: "Opgaver" },
+  { slug: "materialer", label: "Materialer" },
   { slug: "billeder", label: "Billeder" },
   { slug: "dokumenter", label: "Dokumenter" },
   { slug: "noter", label: "Noter" },
@@ -25,8 +26,8 @@ export function CarpenterProjectTabs({ projectId }: { projectId: number }) {
             href={href}
             className={
               isActive
-                ? "font-title-lg text-title-lg text-primary pb-3 -mb-px border-b-2 border-primary whitespace-nowrap"
-                : "font-title-lg text-title-lg text-on-surface-variant hover:text-primary pb-3 -mb-px border-b-2 border-transparent whitespace-nowrap"
+                ? "font-title-lg text-title-lg text-primary pb-3 -mb-px border-b-2 border-primary shrink-0 whitespace-nowrap"
+                : "font-title-lg text-title-lg text-on-surface-variant hover:text-primary pb-3 -mb-px border-b-2 border-transparent shrink-0 whitespace-nowrap"
             }
           >
             {tab.label}

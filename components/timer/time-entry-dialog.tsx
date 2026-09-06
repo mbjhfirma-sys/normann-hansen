@@ -65,7 +65,7 @@ export function TimeEntryDialog({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
       <div
         className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4"
         onClick={(e) => e.stopPropagation()}

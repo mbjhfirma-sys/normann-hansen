@@ -1,20 +1,27 @@
-const BUTTON_CLASS =
-  "bg-surface-container hover:bg-surface-container-high text-on-surface rounded-xl h-16 font-label-md text-label-md flex flex-col items-center justify-center gap-1 transition-colors";
+import Link from "next/link";
 
-// Visual only for the pilot: no mockup interaction spec to match, and wiring
-// to the real photo/document flows is a reasonable stretch goal, not a
-// requirement.
-export function QuickActions() {
+const LINK_CLASS =
+  "bg-surface-container hover:bg-surface-container-high text-on-surface rounded-[14px] h-[72px] text-[10px] font-bold tracking-wide flex flex-col items-center justify-center gap-1 transition-colors";
+
+// Each action needs a project to attach the photo/note/request to, so the
+// row is scoped to today's active project rather than a global add-anything
+// flow. When there's nothing active (not clocked in, nothing scheduled),
+// there's nowhere for these to go - the caller omits this section then.
+export function QuickActions({ projectId }: { projectId: number }) {
   return (
-    <section className="grid grid-cols-2 gap-3">
-      <button type="button" className={BUTTON_CLASS}>
+    <section className="grid grid-cols-3 gap-3">
+      <Link href={`/mine-projekter/${projectId}/billeder`} className={LINK_CLASS}>
         <span className="material-symbols-outlined text-[20px]">photo_camera</span>
-        TAG BILLEDE
-      </button>
-      <button type="button" className={BUTTON_CLASS}>
+        BILLEDE
+      </Link>
+      <Link href={`/mine-projekter/${projectId}/noter`} className={LINK_CLASS}>
         <span className="material-symbols-outlined text-[20px]">edit_note</span>
-        SKRIV NOTE
-      </button>
+        NOTE
+      </Link>
+      <Link href={`/mine-projekter/${projectId}/materialer`} className={LINK_CLASS}>
+        <span className="material-symbols-outlined text-[20px]">inventory_2</span>
+        MATERIALE
+      </Link>
     </section>
   );
 }

@@ -22,6 +22,62 @@
       "when": 1788363806045,
       "tag": "0002_lyrical_tiger_shark",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1788467044247,
+      "tag": "0003_fuzzy_bishop",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1788467561875,
+      "tag": "0004_fluffy_sumo",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1788469165562,
+      "tag": "0005_aspiring_trish_tilby",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788522076849,
+      "tag": "0006_robust_paper_doll",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1788523092049,
+      "tag": "0007_productive_trish_tilby",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1788524291046,
+      "tag": "0008_far_namora",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1788525291252,
+      "tag": "0009_dark_golden_guardian",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1788555818138,
+      "tag": "0010_volatile_ted_forrester",
+      "breakpoints": true
     }
   ]
 }

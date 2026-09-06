@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
-import { updateCompanySettings, updatePassword } from "@/lib/data/settings";
-import { parseCompanySettingsInput, parseChangePasswordInput } from "./validation";
+import { updateCompanySettings, updateWeeklyHoursTarget, updatePassword, updateOwnProfile } from "@/lib/data/settings";
+import { parseCompanySettingsInput, parseChangePasswordInput, parseWorkHoursInput, parseOwnProfileInput } from "./validation";
 
 export type SettingsActionResult = { error?: string };
 
@@ -15,6 +15,36 @@ export async function updateCompanySettingsAction(formData: FormData): Promise<S
 
   const session = await requireOwnerSession();
   await updateCompanySettings(session, parsed.data);
+  revalidatePath("/indstillinger");
+  return {};
+}
+
+export async function updateWorkHoursAction(formData: FormData): Promise<SettingsActionResult> {
+  const parsed = parseWorkHoursInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  await updateWeeklyHoursTarget(session, parsed.data.weeklyHoursTarget);
+  revalidatePath("/indstillinger");
+  revalidatePath("/kalender");
+  revalidatePath("/medarbejdere");
+  return {};
+}
+
+export async function updateOwnProfileAction(formData: FormData): Promise<SettingsActionResult> {
+  const parsed = parseOwnProfileInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  try {
+    await updateOwnProfile(session, parsed.data);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke opdatere profil" };
+  }
   revalidatePath("/indstillinger");
   return {};
 }

@@ -1,8 +1,24 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 
-const OWNER_PREFIXES = ["/dashboard", "/kalender", "/projekter", "/medarbejdere", "/timer", "/indstillinger"];
-const CARPENTER_PREFIXES = ["/hjem", "/mit-kalender", "/mine-projekter", "/mine-timer"];
+const OWNER_PREFIXES = [
+  "/dashboard",
+  "/kalender",
+  "/projekter",
+  "/medarbejdere",
+  "/timer",
+  "/materialer",
+  "/indstillinger",
+  "/beskeder",
+];
+const CARPENTER_PREFIXES = [
+  "/hjem",
+  "/mit-kalender",
+  "/mine-projekter",
+  "/mine-timer",
+  "/mine-materialer",
+  "/mine-beskeder",
+];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
@@ -26,5 +42,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|login).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|logo.svg|login).*)"],
 };

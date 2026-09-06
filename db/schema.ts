@@ -7,6 +7,7 @@ import {
   time,
   integer,
   pgEnum,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["owner", "carpenter"]);
@@ -14,6 +15,11 @@ export const projectStatusEnum = pgEnum("project_status", ["planned", "active", 
 export const timeEntryTypeEnum = pgEnum("time_entry_type", ["work", "break"]);
 export const timeEntryApprovalEnum = pgEnum("time_entry_approval", ["pending", "approved"]);
 export const taskStatusEnum = pgEnum("task_status", ["not_started", "in_progress", "completed"]);
+export const scheduleActivityActionEnum = pgEnum("schedule_activity_action", ["created", "moved", "deleted"]);
+export const timeEntryActivityActionEnum = pgEnum("time_entry_activity_action", ["created", "updated", "approved"]);
+export const messageTypeEnum = pgEnum("message_type", ["broadcast", "direct"]);
+export const materialRequestStatusEnum = pgEnum("material_request_status", ["pending", "approved", "rejected", "fulfilled"]);
+export const materialRequestUrgencyEnum = pgEnum("material_request_urgency", ["normal", "urgent"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -35,6 +41,11 @@ export const projects = pgTable("projects", {
   startDate: date("start_date"),
   endDate: date("end_date"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // A phase of a bigger project (its own address/status/dates) points back at
+  // the umbrella project via this column. Only one level deep: a project that
+  // is itself a phase (parentProjectId set) may not have phases of its own —
+  // enforced in lib/data/projects.ts, not at the schema level.
+  parentProjectId: integer("parent_project_id").references((): AnyPgColumn => projects.id),
 });
 
 export const projectAssignments = pgTable("project_assignments", {
@@ -52,6 +63,18 @@ export const scheduleEntries = pgTable("schedule_entries", {
   endTime: time("end_time").notNull(),
 });
 
+export const scheduleActivity = pgTable("schedule_activity", {
+  id: serial("id").primaryKey(),
+  action: scheduleActivityActionEnum("action").notNull(),
+  actorUserId: integer("actor_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  targetUserId: integer("target_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const timeEntries = pgTable("time_entries", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id),
@@ -61,6 +84,16 @@ export const timeEntries = pgTable("time_entries", {
   endedAt: timestamp("ended_at"),
   activity: text("activity"),
   approvalStatus: timeEntryApprovalEnum("approval_status").notNull().default("pending"),
+});
+
+export const timeEntryActivity = pgTable("time_entry_activity", {
+  id: serial("id").primaryKey(),
+  action: timeEntryActivityActionEnum("action").notNull(),
+  actorUserId: integer("actor_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  targetUserId: integer("target_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const tasks = pgTable("tasks", {
@@ -98,10 +131,56 @@ export const projectNotes = pgTable("project_notes", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const messages = pgTable("messages", {
+  id: serial("id").primaryKey(),
+  type: messageTypeEnum("type").notNull(),
+  senderUserId: integer("sender_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // The other party of a direct message. Null for a broadcast — its recipient is everyone.
+  recipientUserId: integer("recipient_user_id").references(() => users.id, { onDelete: "cascade" }),
+  body: text("body"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const messageAttachments = pgTable("message_attachments", {
+  id: serial("id").primaryKey(),
+  messageId: integer("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
+  blobUrl: text("blob_url").notNull(),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+});
+
+// Tracks, per viewer and per thread, the last time that thread was opened —
+// used to compute unread counts. One row per (userId, otherUserId) pair;
+// otherUserId null means "the broadcast feed". Upserted in application code
+// (see markThreadRead) rather than a DB unique constraint, the same way
+// company_settings' single row is maintained — Postgres treats every NULL as
+// distinct under a unique index, which would let broadcast rows duplicate.
+export const messageReadCursors = pgTable("message_read_cursors", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  otherUserId: integer("other_user_id").references(() => users.id, { onDelete: "cascade" }),
+  lastReadAt: timestamp("last_read_at").notNull().defaultNow(),
+});
+
+export const materialRequests = pgTable("material_requests", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  requestedBy: integer("requested_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+  item: text("item").notNull(),
+  quantity: text("quantity").notNull(),
+  urgency: materialRequestUrgencyEnum("urgency").notNull().default("normal"),
+  note: text("note"),
+  status: materialRequestStatusEnum("status").notNull().default("pending"),
+  decidedBy: integer("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const companySettings = pgTable("company_settings", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   cvr: text("cvr"),
   address: text("address"),
   logoUrl: text("logo_url"),
+  weeklyHoursTarget: integer("weekly_hours_target").notNull().default(40),
 });

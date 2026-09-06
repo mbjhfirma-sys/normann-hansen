@@ -16,9 +16,18 @@ const STATUS_ICON: Record<TaskStatus, string> = {
 // tap-to-toggle can reuse the existing updateTaskStatus action later if
 // wanted (see components/carpenter/task-toggle-list.tsx for that pattern).
 export function TodaysTasks({ tasks }: { tasks: Task[] }) {
+  const completedCount = tasks.filter((t) => t.status === "completed").length;
+
   return (
     <section>
-      <h3 className="font-title-lg text-title-lg text-on-surface mb-4 px-1">DAGENS OPGAVER</h3>
+      <div className="flex items-center justify-between mb-4 px-1">
+        <h3 className="font-title-lg text-title-lg text-on-surface">DAGENS OPGAVER</h3>
+        {tasks.length > 0 && (
+          <span className="font-label-md text-label-md font-semibold text-on-surface-variant">
+            {completedCount} af {tasks.length}
+          </span>
+        )}
+      </div>
       {tasks.length === 0 ? (
         <p className="font-body-md text-body-md text-on-surface-variant px-1">Ingen opgaver for dette projekt.</p>
       ) : (
@@ -26,10 +35,10 @@ export function TodaysTasks({ tasks }: { tasks: Task[] }) {
           {tasks.map((task) => {
             const rowClass =
               task.status === "completed"
-                ? "flex items-center gap-4 bg-surface-container-lowest rounded-xl p-4 shadow-sm border border-surface-variant opacity-70"
+                ? "flex items-center gap-3 bg-surface-container-lowest rounded-[14px] py-3.5 px-4 opacity-60"
                 : task.status === "in_progress"
-                  ? "flex items-center gap-4 bg-surface-container-lowest rounded-xl p-4 shadow-md border-l-2 border-secondary"
-                  : "flex items-center gap-4 bg-surface-container-lowest rounded-xl p-4 shadow-sm border border-transparent";
+                  ? "flex items-center gap-3 bg-surface-container-lowest rounded-[14px] py-3.5 px-4 border-l-[3px] border-secondary shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+                  : "flex items-center gap-3 bg-surface-container-lowest rounded-[14px] py-3.5 px-4";
             const iconClass =
               task.status === "completed"
                 ? "material-symbols-outlined text-primary"

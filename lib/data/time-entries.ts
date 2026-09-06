@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { timeEntries, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
+import { timeEntries, timeEntryActivity, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
 import type { AppSession } from "./session";
 import {
   copenhagenMinutesSinceMidnight,
@@ -209,6 +210,20 @@ export async function getMissingRegistrations(session: AppSession) {
   return uniqueScheduled.filter((s) => !registeredUserIds.has(s.userId));
 }
 
+function logTimeEntryActivity(
+  session: AppSession,
+  action: "created" | "updated" | "approved",
+  entry: { userId: number; projectId: number; startedAt: Date }
+) {
+  return db.insert(timeEntryActivity).values({
+    action,
+    actorUserId: session.user.id,
+    targetUserId: entry.userId,
+    projectId: entry.projectId,
+    date: copenhagenDateString(entry.startedAt),
+  });
+}
+
 export async function updateTimeEntry(
   session: AppSession,
   entryId: number,
@@ -223,6 +238,7 @@ export async function updateTimeEntry(
     .where(eq(timeEntries.id, entryId))
     .returning();
   if (!entry) throw new Error("Time entry not found");
+  await logTimeEntryActivity(session, "updated", entry);
   return entry;
 }
 
@@ -237,6 +253,7 @@ export async function createTimeEntry(
     .insert(timeEntries)
     .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt, activity: data.activity })
     .returning();
+  await logTimeEntryActivity(session, "created", entry);
   return entry;
 }
 
@@ -281,7 +298,35 @@ export async function listWeekTimeEntriesForReview(session: AppSession, weekStar
 export async function approveTimeEntries(session: AppSession, entryIds: number[]) {
   requireOwner(session);
   if (entryIds.length === 0) return;
-  await db.update(timeEntries).set({ approvalStatus: "approved" }).where(inArray(timeEntries.id, entryIds));
+  const approved = await db
+    .update(timeEntries)
+    .set({ approvalStatus: "approved" })
+    .where(inArray(timeEntries.id, entryIds))
+    .returning();
+  await Promise.all(approved.map((entry) => logTimeEntryActivity(session, "approved", entry)));
+}
+
+const actorUsers = alias(users, "time_activity_actor_users");
+const targetUsers = alias(users, "time_activity_target_users");
+
+export async function getRecentTimeEntryActivity(session: AppSession, limit = 8) {
+  requireOwner(session);
+  return db
+    .select({
+      id: timeEntryActivity.id,
+      action: timeEntryActivity.action,
+      actorName: actorUsers.name,
+      targetName: targetUsers.name,
+      projectName: projects.name,
+      date: timeEntryActivity.date,
+      createdAt: timeEntryActivity.createdAt,
+    })
+    .from(timeEntryActivity)
+    .innerJoin(actorUsers, eq(timeEntryActivity.actorUserId, actorUsers.id))
+    .innerJoin(targetUsers, eq(timeEntryActivity.targetUserId, targetUsers.id))
+    .innerJoin(projects, eq(timeEntryActivity.projectId, projects.id))
+    .orderBy(desc(timeEntryActivity.createdAt))
+    .limit(limit);
 }
 
 export async function getMyStatus(session: AppSession) {

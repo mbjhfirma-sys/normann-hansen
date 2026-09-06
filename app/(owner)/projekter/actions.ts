@@ -16,5 +16,8 @@ export async function createProjectAction(formData: FormData): Promise<CreatePro
   const session = await requireOwnerSession();
   await createProject(session, parsed.data);
   revalidatePath("/projekter");
+  if (parsed.data.parentProjectId != null) {
+    revalidatePath(`/projekter/${parsed.data.parentProjectId}`);
+  }
   return {};
 }

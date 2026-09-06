@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { Sidebar } from "@/components/sidebar";
-import { TopAppBar } from "@/components/top-app-bar";
+import { OwnerShell } from "@/components/owner-shell";
 import { ToastProvider } from "@/components/ui/toast";
+import { getNotifications } from "@/lib/data/notifications";
+import { getUnreadSummary } from "@/lib/data/messages";
+import type { AppSession } from "@/lib/data/session";
 
 export default async function OwnerLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -10,13 +12,20 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
     redirect("/login");
   }
 
+  const [notifications, unread] = await Promise.all([
+    getNotifications(session as AppSession),
+    getUnreadSummary(session as AppSession),
+  ]);
+
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-background">
-        <Sidebar />
-        <TopAppBar userName={session.user.name ?? ""} />
-        <main className="ml-64 pt-24 px-container-padding pb-section-gap max-w-[1440px]">{children}</main>
-      </div>
+      <OwnerShell
+        userName={session.user.name ?? ""}
+        notifications={notifications}
+        hasUnreadMessages={unread.totalUnreadCount > 0}
+      >
+        {children}
+      </OwnerShell>
     </ToastProvider>
   );
 }

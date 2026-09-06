@@ -21,6 +21,7 @@ const defaultProps = {
   scheduledProjects: [{ id: 1, name: "Nyt tag" }],
   myProjects: [{ id: 1, name: "Nyt tag", address: "Strandvej 42" }],
   totalWorkMinutesToday: 0,
+  activeSchedule: null,
 };
 
 function renderCard(overrides: Partial<React.ComponentProps<typeof StatusCard>>) {
@@ -62,10 +63,10 @@ describe("StatusCard", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("shows the active timer state with a live-ticking clock and Startet line", () => {
+  it("shows the active timer as hours:minutes in the ring and updates as time passes", () => {
     const startedAt = new Date("2026-09-07T05:00:00.000Z");
     vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-09-07T05:00:03.000Z"));
+    vi.setSystemTime(new Date("2026-09-07T09:12:00.000Z")); // 4h12m elapsed
 
     renderCard({
       status: "working",
@@ -73,14 +74,39 @@ describe("StatusCard", () => {
     });
 
     expect(screen.getByText("ARBEJDSDAG I GANG")).toBeInTheDocument();
-    expect(screen.getByText("00:00:03")).toBeInTheDocument();
+    expect(screen.getByText("4:12")).toBeInTheDocument();
     expect(screen.getByText("Strandvej 42")).toBeInTheDocument();
     expect(screen.getByText(`Startet ${formatCopenhagenTime(startedAt)}`)).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(60_000);
     });
-    expect(screen.getByText("00:00:05")).toBeInTheDocument();
+    expect(screen.getByText("4:13")).toBeInTheDocument();
+  });
+
+  it("shows the percentage of the scheduled shift elapsed when a schedule exists", () => {
+    const startedAt = new Date("2026-09-07T05:00:00.000Z");
+    vi.useFakeTimers();
+    // 2h elapsed (both instants are plain UTC Dates - no timezone conversion
+    // is involved in this calculation) into an 8h (07:00-15:00) shift = 25%.
+    vi.setSystemTime(new Date("2026-09-07T07:00:00.000Z"));
+
+    renderCard({
+      status: "working",
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt },
+      activeSchedule: { startTime: "07:00", endTime: "15:00" },
+    });
+
+    expect(screen.getByText("25% af planlagt vagt")).toBeInTheDocument();
+  });
+
+  it("omits the shift-percentage line when there is no schedule for today", () => {
+    renderCard({
+      status: "working",
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      activeSchedule: null,
+    });
+    expect(screen.queryByText(/af planlagt vagt/)).not.toBeInTheDocument();
   });
 
   it("calls startBreakAction when PAUSE is clicked in the working state", async () => {

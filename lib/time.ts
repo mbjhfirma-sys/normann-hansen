@@ -55,6 +55,25 @@ export function formatCopenhagenDayLabel(date: Date): string {
   return `${capitalize(weekday)}, ${day}. ${capitalize(month)}`;
 }
 
+/** Time-of-day greeting for the given instant, in Copenhagen local time. */
+export function copenhagenGreeting(date: Date): string {
+  const hour = Math.floor(copenhagenMinutesSinceMidnight(date) / 60);
+  if (hour >= 5 && hour < 10) return "Godmorgen";
+  if (hour >= 10 && hour < 18) return "Goddag";
+  if (hour >= 18 && hour < 24) return "Godaften";
+  return "Godnat";
+}
+
+/** "09:41" for today, "i går" for yesterday, otherwise the plain "YYYY-MM-DD". */
+export function formatRelativeCopenhagen(date: Date): string {
+  const today = copenhagenDateString(new Date());
+  const day = copenhagenDateString(date);
+  if (day === today) return formatCopenhagenTime(date);
+  const yesterday = copenhagenDateString(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (day === yesterday) return "i går";
+  return day;
+}
+
 /**
  * Inverse of copenhagenDateString/formatCopenhagenTime: given a wall-clock
  * date+time as observed in Copenhagen, returns the UTC instant it represents.

@@ -6,18 +6,24 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { createProjectAction } from "@/app/(owner)/projekter/actions";
 
-export function NewProjectDialog() {
+export function NewProjectDialog({ parentProjectId }: { parentProjectId?: number } = {}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
+  const isPhase = parentProjectId != null;
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Nyt projekt</Button>
+      <Button onClick={() => setOpen(true)}>{isPhase ? "Tilføj fase" : "Nyt projekt"}</Button>
       {open && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
-            <h3 className="font-headline-md text-headline-md text-on-surface">Nyt projekt</h3>
+            <h3 className="font-headline-md text-headline-md text-on-surface">{isPhase ? "Ny fase" : "Nyt projekt"}</h3>
+            {isPhase && (
+              <p className="font-body-md text-body-md text-on-surface-variant">
+                En fase har sin egen adresse, status og team, men hører under dette projekt.
+              </p>
+            )}
             <form
               className="space-y-4"
               action={async (formData) => {
@@ -27,10 +33,11 @@ export function NewProjectDialog() {
                 } else {
                   setError(null);
                   setOpen(false);
-                  showToast("Projekt oprettet");
+                  showToast(isPhase ? "Fase oprettet" : "Projekt oprettet");
                 }
               }}
             >
+              {isPhase && <input type="hidden" name="parentProjectId" value={parentProjectId} />}
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Navn</label>
                 <Input name="name" required />

@@ -8,7 +8,7 @@ export async function loginAction(formData: FormData): Promise<{ error?: string 
     await signIn("credentials", {
       email: formData.get("email"),
       password: formData.get("password"),
-      redirectTo: "/",
+      redirect: false,
     });
     return {};
   } catch (err) {

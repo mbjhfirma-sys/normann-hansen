@@ -3,9 +3,10 @@ import { render, screen } from "@testing-library/react";
 import { QuickActions } from "./quick-actions";
 
 describe("QuickActions", () => {
-  it("renders the two Danish quick-action labels", () => {
-    render(<QuickActions />);
-    expect(screen.getByText("TAG BILLEDE")).toBeInTheDocument();
-    expect(screen.getByText("SKRIV NOTE")).toBeInTheDocument();
+  it("links each action to the active project's matching tab", () => {
+    render(<QuickActions projectId={7} />);
+    expect(screen.getByText("BILLEDE").closest("a")).toHaveAttribute("href", "/mine-projekter/7/billeder");
+    expect(screen.getByText("NOTE").closest("a")).toHaveAttribute("href", "/mine-projekter/7/noter");
+    expect(screen.getByText("MATERIALE").closest("a")).toHaveAttribute("href", "/mine-projekter/7/materialer");
   });
 });

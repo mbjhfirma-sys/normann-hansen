@@ -10,6 +10,7 @@ import {
   updateTimeEntry,
   createTimeEntry,
   approveTimeEntries,
+  getRecentTimeEntryActivity,
   getMyStatus,
   clockIn,
   startBreak,
@@ -246,6 +247,31 @@ describe("listWeekTimeEntriesForReview / createTimeEntry / updateTimeEntry / app
     await approveTimeEntries(session, [created.id]);
     const afterApprove = await listWeekTimeEntriesForReview(session, "2026-09-07");
     expect(afterApprove.find((e) => e.id === created.id)!.approvalStatus).toBe("approved");
+  });
+
+  it("logs a real created/updated/approved activity trail readable via getRecentTimeEntryActivity", async () => {
+    const owner = await createTestUser({ role: "owner", name: "Test Owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Test Carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = ownerSession(owner.id);
+
+    const created = await createTimeEntry(session, {
+      userId: carpenter.id,
+      projectId: project.id,
+      date: "2026-09-07",
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+    await updateTimeEntry(session, created.id, { date: "2026-09-07", startTime: "08:00", endTime: "16:00" });
+    await approveTimeEntries(session, [created.id]);
+
+    const activity = await getRecentTimeEntryActivity(session, 10);
+    const forThisEntry = activity.filter((a) => a.targetName === "Test Carpenter" && a.projectName === project.name);
+    expect(forThisEntry.map((a) => a.action)).toEqual(expect.arrayContaining(["created", "updated", "approved"]));
+    expect(forThisEntry.every((a) => a.actorName === "Test Owner")).toBe(true);
   });
 
   it("rejects a carpenter session on all four functions", async () => {

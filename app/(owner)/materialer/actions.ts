@@ -1,0 +1,29 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireOwnerSession } from "@/lib/data/session";
+import { decideMaterialRequest, markMaterialRequestFulfilled, requestMaterial } from "@/lib/data/materials";
+
+export async function decideMaterialRequestAction(requestId: number, decision: "approved" | "rejected") {
+  const session = await requireOwnerSession();
+  const request = await decideMaterialRequest(session, requestId, decision);
+  revalidatePath("/materialer");
+  revalidatePath(`/projekter/${request.projectId}/materialer`);
+}
+
+export async function markFulfilledAction(requestId: number) {
+  const session = await requireOwnerSession();
+  const request = await markMaterialRequestFulfilled(session, requestId);
+  revalidatePath("/materialer");
+  revalidatePath(`/projekter/${request.projectId}/materialer`);
+}
+
+export async function createMaterialRequestAction(
+  projectId: number,
+  data: { item: string; quantity: string; urgency?: "normal" | "urgent"; note?: string }
+) {
+  const session = await requireOwnerSession();
+  await requestMaterial(session, projectId, data);
+  revalidatePath("/materialer");
+  revalidatePath(`/projekter/${projectId}/materialer`);
+}

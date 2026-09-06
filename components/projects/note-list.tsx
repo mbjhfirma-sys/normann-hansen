@@ -3,16 +3,15 @@
 import { useState, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { StatCard } from "@/components/projects/stat-card";
+import { formatRelativeCopenhagen } from "@/lib/time";
 
 interface Note {
   id: number;
   body: string;
   userName: string;
   createdAt: Date;
-}
-
-function formatTimestamp(date: Date): string {
-  return new Date(date).toLocaleString("da-DK", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
 export function NoteList({
@@ -38,8 +37,18 @@ export function NoteList({
     });
   }
 
+  const contributorCount = new Set(notes.map((n) => n.userName)).size;
+
   return (
     <div className="space-y-gutter">
+      {notes.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <StatCard icon="sticky_note_2" label="Noter i alt" value={notes.length} />
+          <StatCard icon="schedule" label="Seneste note" value={formatRelativeCopenhagen(notes[0].createdAt)} sublabel={notes[0].userName} />
+          <StatCard icon="group" label="Bidragydere" value={contributorCount} />
+        </div>
+      )}
+
       <div className="flex gap-2">
         <Input
           placeholder="Skriv en note..."
@@ -58,9 +67,14 @@ export function NoteList({
         <div className="space-y-3">
           {notes.map((note) => (
             <div key={note.id} className="bg-surface-container-lowest rounded-xl border border-surface-variant p-4">
-              <div className="flex justify-between mb-1">
-                <span className="font-label-md text-label-md text-on-surface font-semibold">{note.userName}</span>
-                <span className="font-label-md text-label-md text-on-surface-variant">{formatTimestamp(note.createdAt)}</span>
+              <div className="flex items-center gap-2.5 mb-2">
+                <Avatar name={note.userName} size={28} />
+                <div className="flex-1 flex items-baseline justify-between gap-2">
+                  <span className="font-label-md text-label-md text-on-surface font-semibold">{note.userName}</span>
+                  <span className="font-label-md text-label-md text-on-surface-variant shrink-0">
+                    {formatRelativeCopenhagen(note.createdAt)}
+                  </span>
+                </div>
               </div>
               <p className="font-body-md text-body-md text-on-surface">{note.body}</p>
             </div>

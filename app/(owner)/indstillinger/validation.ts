@@ -20,6 +20,30 @@ export function parseCompanySettingsInput(formData: FormData) {
   });
 }
 
+export const workHoursSchema = z.object({
+  weeklyHoursTarget: z.coerce.number().int().min(1, "Skal være mindst 1 time").max(80, "Skal være højst 80 timer"),
+});
+
+export function parseWorkHoursInput(formData: FormData) {
+  return workHoursSchema.safeParse({
+    weeklyHoursTarget: formData.get("weeklyHoursTarget"),
+  });
+}
+
+export const ownProfileSchema = z.object({
+  name: z.string().min(1, "Navn er påkrævet"),
+  email: z.string().email("Ugyldig e-mailadresse"),
+  phone: optionalText(),
+});
+
+export function parseOwnProfileInput(formData: FormData) {
+  return ownProfileSchema.safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    phone: formData.get("phone"),
+  });
+}
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Nuværende adgangskode er påkrævet"),

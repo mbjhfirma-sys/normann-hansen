@@ -1,5 +1,5 @@
 import { requireOwnerSession } from "@/lib/data/session";
-import { listWeekTimeEntriesForReview } from "@/lib/data/time-entries";
+import { listWeekTimeEntriesForReview, getRecentTimeEntryActivity } from "@/lib/data/time-entries";
 import { listCarpenters } from "@/lib/data/users";
 import { listProjects } from "@/lib/data/projects";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
@@ -11,10 +11,11 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
   const session = await requireOwnerSession();
   const weekStart = week ?? getMondayOf(new Date());
 
-  const [rawEntries, carpenters, projects] = await Promise.all([
+  const [rawEntries, carpenters, projects, activity] = await Promise.all([
     listWeekTimeEntriesForReview(session, weekStart),
     listCarpenters(session),
     listProjects(session),
+    getRecentTimeEntryActivity(session),
   ]);
 
   // listWeekTimeEntriesForReview only returns closed entries (endedAt is
@@ -52,6 +53,7 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
         carpenters={carpenters}
         projects={projects}
         weekStart={weekStart}
+        activity={activity}
       />
     </div>
   );

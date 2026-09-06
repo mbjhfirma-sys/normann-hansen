@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const TABS = [
   { slug: "overblik", label: "Overblik" },
   { slug: "opgaver", label: "Opgaver" },
+  { slug: "materialer", label: "Materialer" },
   { slug: "timer", label: "Timer" },
   { slug: "billeder", label: "Billeder" },
   { slug: "dokumenter", label: "Dokumenter" },
@@ -16,7 +17,7 @@ export function ProjectTabs({ projectId }: { projectId: number }) {
   const pathname = usePathname();
 
   return (
-    <div className="border-b border-surface-variant flex gap-6">
+    <div className="border-b border-surface-variant flex gap-6 overflow-x-auto">
       {TABS.map((tab) => {
         const href = `/projekter/${projectId}/${tab.slug}`;
         const isActive = pathname === href;
@@ -26,8 +27,8 @@ export function ProjectTabs({ projectId }: { projectId: number }) {
             href={href}
             className={
               isActive
-                ? "font-title-lg text-title-lg text-primary pb-3 -mb-px border-b-2 border-primary"
-                : "font-title-lg text-title-lg text-on-surface-variant hover:text-primary pb-3 -mb-px border-b-2 border-transparent"
+                ? "font-title-lg text-title-lg text-primary pb-3 -mb-px border-b-2 border-primary shrink-0 whitespace-nowrap"
+                : "font-title-lg text-title-lg text-on-surface-variant hover:text-primary pb-3 -mb-px border-b-2 border-transparent shrink-0 whitespace-nowrap"
             }
           >
             {tab.label}

@@ -18,7 +18,7 @@ export async function getCompanySettings(session: AppSession) {
 
 export async function updateCompanySettings(
   session: AppSession,
-  data: { name: string; cvr?: string; address?: string; logoUrl?: string }
+  data: { name: string; cvr?: string; address?: string; logoUrl?: string; weeklyHoursTarget?: number }
 ) {
   requireOwner(session);
   const existing = await db.select().from(companySettings).limit(1);
@@ -33,6 +33,59 @@ export async function updateCompanySettings(
     .set(data)
     .where(eq(companySettings.id, existing[0].id))
     .returning();
+  return updated;
+}
+
+/**
+ * The weekly-hours target used for capacity/overtime views in Kalender and
+ * Medarbejdere, and for a carpenter's own progress-toward-target on Hjem.
+ * No requireOwner: it's a shared, non-sensitive company constant, not
+ * per-user data - a carpenter can read it, same as their own profile
+ * (getOwnProfile below). Only changing it (updateWeeklyHoursTarget) stays
+ * owner-only.
+ */
+export async function getWeeklyHoursTarget(session: AppSession): Promise<number> {
+  const [settings] = await db.select({ weeklyHoursTarget: companySettings.weeklyHoursTarget }).from(companySettings).limit(1);
+  return settings?.weeklyHoursTarget ?? 40;
+}
+
+export async function updateWeeklyHoursTarget(session: AppSession, weeklyHoursTarget: number) {
+  requireOwner(session);
+  const existing = await db.select({ id: companySettings.id }).from(companySettings).limit(1);
+
+  if (existing.length === 0) {
+    const [created] = await db.insert(companySettings).values({ name: "Normann & Hansen", weeklyHoursTarget }).returning();
+    return created;
+  }
+
+  const [updated] = await db
+    .update(companySettings)
+    .set({ weeklyHoursTarget })
+    .where(eq(companySettings.id, existing[0].id))
+    .returning();
+  return updated;
+}
+
+export async function getOwnProfile(session: AppSession) {
+  const [user] = await db
+    .select({ id: users.id, name: users.name, email: users.email, phone: users.phone })
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+  if (!user) throw new Error("User not found");
+  return user;
+}
+
+export async function updateOwnProfile(session: AppSession, data: { name: string; email: string; phone?: string }) {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, data.email)).limit(1);
+  if (existing && existing.id !== session.user.id) {
+    throw new Error("E-mailadressen er allerede i brug");
+  }
+  const [updated] = await db
+    .update(users)
+    .set({ name: data.name, email: data.email, phone: data.phone })
+    .where(eq(users.id, session.user.id))
+    .returning({ id: users.id, name: users.name, email: users.email, phone: users.phone });
   return updated;
 }
 

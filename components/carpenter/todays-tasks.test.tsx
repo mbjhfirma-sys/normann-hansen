@@ -34,4 +34,22 @@ describe("TodaysTasks", () => {
     render(<TodaysTasks tasks={[{ id: 1, title: "x", status: "not_started" }]} />);
     expect(screen.getByText("DAGENS OPGAVER")).toBeInTheDocument();
   });
+
+  it("shows how many of today's tasks are completed", () => {
+    render(
+      <TodaysTasks
+        tasks={[
+          { id: 1, title: "Demontering", status: "completed" },
+          { id: 2, title: "Monter undertag", status: "in_progress" },
+          { id: 3, title: "Afstandslister", status: "not_started" },
+        ]}
+      />
+    );
+    expect(screen.getByText("1 af 3")).toBeInTheDocument();
+  });
+
+  it("omits the count when there are no tasks", () => {
+    render(<TodaysTasks tasks={[]} />);
+    expect(screen.queryByText(/af \d/)).not.toBeInTheDocument();
+  });
 });

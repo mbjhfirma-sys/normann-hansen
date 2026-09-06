@@ -21,7 +21,7 @@ export default async function EmployeeCalendarPage({
 
   return (
     <div className="space-y-gutter">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <h3 className="font-title-lg text-title-lg text-on-surface">{formatWeekLabel(weekStart)}</h3>
         <div className="flex gap-2">
           <Link

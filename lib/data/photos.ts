@@ -1,12 +1,24 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { projectPhotos } from "@/db/schema";
+import { projectPhotos, users } from "@/db/schema";
 import type { AppSession } from "./session";
 import { getProjectDetail } from "./projects";
 
 export async function listProjectPhotos(session: AppSession, projectId: number) {
   await getProjectDetail(session, projectId);
-  return db.select().from(projectPhotos).where(eq(projectPhotos.projectId, projectId));
+  return db
+    .select({
+      id: projectPhotos.id,
+      blobUrl: projectPhotos.blobUrl,
+      note: projectPhotos.note,
+      createdAt: projectPhotos.createdAt,
+      userId: projectPhotos.userId,
+      userName: users.name,
+    })
+    .from(projectPhotos)
+    .innerJoin(users, eq(projectPhotos.userId, users.id))
+    .where(eq(projectPhotos.projectId, projectId))
+    .orderBy(desc(projectPhotos.createdAt));
 }
 
 export async function createProjectPhoto(

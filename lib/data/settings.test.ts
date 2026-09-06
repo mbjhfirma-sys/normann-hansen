@@ -4,7 +4,15 @@ import {
   deleteTestUser,
   deleteAllCompanySettings,
 } from "@/db/test-helpers";
-import { getCompanySettings, updateCompanySettings, updatePassword } from "./settings";
+import {
+  getCompanySettings,
+  updateCompanySettings,
+  updatePassword,
+  getWeeklyHoursTarget,
+  updateWeeklyHoursTarget,
+  getOwnProfile,
+  updateOwnProfile,
+} from "./settings";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -55,6 +63,63 @@ describe("company settings", () => {
     await expect(
       updateCompanySettings(carpenterSession(carpenter.id), { name: "X" })
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("weekly hours target", () => {
+  it("defaults to 40 when no settings row exists yet", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    expect(await getWeeklyHoursTarget(ownerSession(owner.id))).toBe(40);
+  });
+
+  it("creates a settings row on first update and updates it afterwards, without touching other fields", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    await updateCompanySettings(session, { name: "Normann & Hansen ApS", cvr: "DK12345678" });
+    await updateWeeklyHoursTarget(session, 37);
+
+    expect(await getWeeklyHoursTarget(session)).toBe(37);
+    const settings = await getCompanySettings(session);
+    expect(settings?.name).toBe("Normann & Hansen ApS");
+    expect(settings?.cvr).toBe("DK12345678");
+  });
+
+  it("lets a carpenter read the target but not change it", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    expect(await getWeeklyHoursTarget(carpenterSession(carpenter.id))).toBe(40);
+    await expect(updateWeeklyHoursTarget(carpenterSession(carpenter.id), 40)).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("own profile", () => {
+  it("reads and updates the caller's own name, email, and phone", async () => {
+    const owner = await createTestUser({ role: "owner", name: "Original Name" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    const before = await getOwnProfile(session);
+    expect(before.name).toBe("Original Name");
+
+    const updated = await updateOwnProfile(session, { name: "New Name", email: owner.email, phone: "+45 20 00 00 00" });
+    expect(updated.name).toBe("New Name");
+    expect(updated.phone).toBe("+45 20 00 00 00");
+  });
+
+  it("rejects changing the email to one already used by another user", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const other = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(other.id);
+
+    await expect(updateOwnProfile(ownerSession(owner.id), { name: "X", email: other.email })).rejects.toThrow(
+      "E-mailadressen er allerede i brug"
+    );
   });
 });
 

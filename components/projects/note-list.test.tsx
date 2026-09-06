@@ -18,7 +18,7 @@ describe("NoteList", () => {
         onAdd={vi.fn()}
       />
     );
-    expect(screen.getByText("Mads Jensen")).toBeInTheDocument();
+    expect(screen.getAllByText("Mads Jensen").length).toBeGreaterThan(0);
     expect(screen.getByText("Der mangler 6 stk. 45x195.")).toBeInTheDocument();
   });
 });

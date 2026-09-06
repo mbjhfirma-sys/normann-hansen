@@ -17,7 +17,7 @@ async function main() {
 
   const [martin] = await db
     .insert(users)
-    .values({ name: "Martin", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
+    .values({ name: "Micheal", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
     .returning();
 
   const carpentersData = [

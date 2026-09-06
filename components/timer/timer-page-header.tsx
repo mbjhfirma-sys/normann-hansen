@@ -12,15 +12,9 @@ interface TimerPageHeaderProps {
   onApproveSelected: () => void;
   selectedCount: number;
   approving: boolean;
+  entryCount?: number;
 }
 
-// Mirrors owner_hours_time_tracking_1/code.html's header row exactly (title +
-// week-label on the left, Eksportér CSV / Godkend Valgte on the right), with
-// one addition: a bordered week-nav pill borrowed visually from
-// owner_hours_overview/code.html's chevron_left / "I dag" / chevron_right
-// control (that mockup's layout is otherwise out of scope - see brief). The
-// pill's three links keep the exact same navigation targets the old
-// three-separate-link row in page.tsx used to point at.
 export function TimerPageHeader({
   title,
   weekLabel,
@@ -31,12 +25,20 @@ export function TimerPageHeader({
   onApproveSelected,
   selectedCount,
   approving,
+  entryCount,
 }: TimerPageHeaderProps) {
   return (
     <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
       <div>
         <h2 className="font-headline-lg text-headline-lg font-bold text-on-background">{title}</h2>
-        <p className="font-body-md text-body-md text-on-surface-variant mt-1">{weekLabel}</p>
+        <p className="font-body-md text-body-md text-on-surface-variant mt-1 flex items-center gap-2">
+          {weekLabel}
+          {entryCount != null && (
+            <span className="font-label-md text-label-md text-outline bg-surface-container px-2 py-0.5 rounded-md">
+              {entryCount} række{entryCount === 1 ? "" : "r"}
+            </span>
+          )}
+        </p>
       </div>
       <div className="flex items-center gap-3 w-full md:w-auto flex-wrap justify-end">
         <div className="flex items-center bg-surface border border-outline-variant rounded-lg overflow-hidden shadow-sm">

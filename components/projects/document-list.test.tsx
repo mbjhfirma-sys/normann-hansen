@@ -18,7 +18,15 @@ describe("DocumentList", () => {
       <ToastProvider>
         <DocumentList
           projectId={1}
-          documents={[{ id: 1, blobUrl: "https://blob.test/tegning.pdf", filename: "tegning.pdf" }]}
+          documents={[
+            {
+              id: 1,
+              blobUrl: "https://blob.test/tegning.pdf",
+              filename: "tegning.pdf",
+              createdAt: new Date("2026-09-07T10:42:00Z"),
+              userName: "Mads Jensen",
+            },
+          ]}
           onUpload={vi.fn()}
         />
       </ToastProvider>

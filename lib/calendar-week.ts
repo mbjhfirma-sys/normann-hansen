@@ -25,6 +25,11 @@ export function weekdayDates(weekStart: string): string[] {
   return dates;
 }
 
+export function weekdayName(dateStr: string): string {
+  const d = new Date(dateStr + "T00:00:00Z");
+  return new Intl.DateTimeFormat("da-DK", { weekday: "long", timeZone: "UTC" }).format(d);
+}
+
 export function formatWeekLabel(weekStart: string): string {
   const start = new Date(weekStart + "T00:00:00Z");
   const end = new Date(start);

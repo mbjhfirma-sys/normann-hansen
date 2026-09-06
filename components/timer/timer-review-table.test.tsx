@@ -39,6 +39,7 @@ const defaultProps = {
       approvalStatus: "pending" as const,
     },
   ],
+  activity: [],
 };
 
 function renderTable(overrides: Partial<React.ComponentProps<typeof TimerReviewTable>> = {}) {
@@ -88,5 +89,55 @@ describe("TimerReviewTable", () => {
     renderTable();
     fireEvent.click(screen.getByRole("button", { name: "+ Ny registrering" }));
     expect(screen.getByText("Ny registrering")).toBeInTheDocument();
+  });
+
+  it("shows the entry's time range in the Tid column", () => {
+    renderTable();
+    expect(screen.getByText("07:00–15:00")).toBeInTheDocument();
+  });
+
+  it("flags an entry over 8 hours and offers an overtime filter that isolates it", () => {
+    const entries = [
+      ...defaultProps.entries,
+      {
+        id: 2,
+        userId: 2,
+        userName: "Overtime Person",
+        userAvatarUrl: null,
+        projectId: 1,
+        projectName: "Villa Skovvej",
+        date: "2026-08-31",
+        dayLabel: "Man, 31. Aug",
+        startTime: "07:00",
+        endTime: "18:00",
+        hours: 11,
+        activity: null,
+        approvalStatus: "pending" as const,
+      },
+    ];
+    renderTable({ entries });
+    expect(screen.getByText("11.0 ⚠")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Over 8t/));
+    expect(screen.getByText("Overtime Person")).toBeInTheDocument();
+    expect(screen.queryByText("Anders Jensen")).not.toBeInTheDocument();
+  });
+
+  it("renders the approval log rail with real activity items", () => {
+    renderTable({
+      activity: [
+        {
+          id: 1,
+          action: "approved",
+          actorName: "Micheal",
+          targetName: "Anders Jensen",
+          projectName: "Villa Skovvej",
+          date: "2026-08-31",
+          createdAt: new Date(),
+        },
+      ],
+    });
+    expect(screen.getByText("Godkendelseslog")).toBeInTheDocument();
+    expect(screen.getByText(/godkendte Anders Jensens registrering/)).toBeInTheDocument();
   });
 });

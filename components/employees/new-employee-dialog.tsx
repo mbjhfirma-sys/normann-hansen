@@ -15,7 +15,7 @@ export function NewEmployeeDialog() {
     <>
       <Button onClick={() => setOpen(true)}>Tilføj medarbejder</Button>
       {open && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
             <h3 className="font-headline-md text-headline-md text-on-surface">Tilføj medarbejder</h3>
             <form

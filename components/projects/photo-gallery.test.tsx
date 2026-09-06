@@ -6,7 +6,9 @@ vi.mock("@/components/ui/toast", () => ({
   useToast: vi.fn().mockReturnValue({ showToast: vi.fn() }),
 }));
 
-const photos = [{ id: 1, blobUrl: "https://blob.test/a.jpg", note: "Gavl" }];
+const photos = [
+  { id: 1, blobUrl: "https://blob.test/a.jpg", note: "Gavl", createdAt: new Date("2026-09-07T10:42:00Z"), userName: "Mads Jensen" },
+];
 
 describe("PhotoGallery", () => {
   it("shows the empty state when there are no photos", () => {

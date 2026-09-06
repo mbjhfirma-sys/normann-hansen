@@ -15,3 +15,12 @@ export const TEAM_MEMBER_STATUS_DOT_CLASSES: Record<TeamMemberStatus, string> = 
   finished: "bg-outline",
   absent: "bg-error",
 };
+
+/** Background + text pair for a filled status pill (badge-style, not just a dot). */
+export const TEAM_MEMBER_STATUS_BADGE_CLASSES: Record<TeamMemberStatus, string> = {
+  working: "bg-primary-fixed text-primary",
+  on_break: "bg-[#FCEBC9] text-[#B67300]",
+  not_started: "bg-surface-container text-on-surface-variant",
+  finished: "bg-[#D8EEED] text-[#0E7C7B]",
+  absent: "bg-error-container text-error",
+};

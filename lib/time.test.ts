@@ -4,6 +4,7 @@ import {
   copenhagenMinutesSinceMidnight,
   formatCopenhagenTime,
   formatCopenhagenDayLabel,
+  copenhagenGreeting,
   copenhagenDateTimeToUTC,
 } from "./time";
 
@@ -62,6 +63,38 @@ describe("formatCopenhagenDayLabel", () => {
 
   it("formats a Thursday in January", () => {
     expect(formatCopenhagenDayLabel(new Date("2026-01-15T10:00:00Z"))).toBe("Tors, 15. Jan");
+  });
+});
+
+describe("copenhagenGreeting", () => {
+  it("says Godmorgen in the early morning", () => {
+    // 06:00Z in January (CET, UTC+1) is 07:00 in Copenhagen
+    expect(copenhagenGreeting(new Date("2026-01-15T06:00:00Z"))).toBe("Godmorgen");
+  });
+
+  it("says Goddag from mid-morning through the afternoon", () => {
+    // 13:00Z in January is 14:00 in Copenhagen
+    expect(copenhagenGreeting(new Date("2026-01-15T13:00:00Z"))).toBe("Goddag");
+  });
+
+  it("says Godaften in the evening, e.g. at 20:00", () => {
+    // 19:00Z in January is 20:00 in Copenhagen
+    expect(copenhagenGreeting(new Date("2026-01-15T19:00:00Z"))).toBe("Godaften");
+  });
+
+  it("says Godnat late at night", () => {
+    // 01:00Z in January is 02:00 in Copenhagen
+    expect(copenhagenGreeting(new Date("2026-01-15T01:00:00Z"))).toBe("Godnat");
+  });
+
+  it("switches from Godmorgen to Goddag exactly at 10:00 Copenhagen time", () => {
+    expect(copenhagenGreeting(new Date("2026-01-15T08:59:00Z"))).toBe("Godmorgen"); // 09:59
+    expect(copenhagenGreeting(new Date("2026-01-15T09:00:00Z"))).toBe("Goddag"); // 10:00
+  });
+
+  it("switches from Goddag to Godaften exactly at 18:00 Copenhagen time", () => {
+    expect(copenhagenGreeting(new Date("2026-01-15T16:59:00Z"))).toBe("Goddag"); // 17:59
+    expect(copenhagenGreeting(new Date("2026-01-15T17:00:00Z"))).toBe("Godaften"); // 18:00
   });
 });
 

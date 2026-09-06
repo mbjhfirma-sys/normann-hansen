@@ -9,6 +9,7 @@ import {
   projectNotes,
   projectAssignments,
   companySettings,
+  materialRequests,
 } from "./schema";
 import { hashPassword } from "@/lib/password";
 
@@ -26,13 +27,16 @@ export async function createTestUser(overrides: Partial<{ name: string; role: "o
   return user;
 }
 
-export async function createTestProject(overrides: Partial<{ name: string; address: string }> = {}) {
+export async function createTestProject(
+  overrides: Partial<{ name: string; address: string; status: "planned" | "active" | "completed"; endDate: string }> = {}
+) {
   const [project] = await db
     .insert(projects)
     .values({
       name: overrides.name ?? "Test Project",
       address: overrides.address ?? "Test Address 1",
-      status: "active",
+      status: overrides.status ?? "active",
+      endDate: overrides.endDate,
     })
     .returning();
   return project;
@@ -64,6 +68,10 @@ export async function deleteAllNotesForProject(projectId: number) {
 
 export async function deleteAllAssignmentsForProject(projectId: number) {
   await db.delete(projectAssignments).where(eq(projectAssignments.projectId, projectId));
+}
+
+export async function deleteAllMaterialRequestsForProject(projectId: number) {
+  await db.delete(materialRequests).where(eq(materialRequests.projectId, projectId));
 }
 
 export async function deleteAllCompanySettings() {

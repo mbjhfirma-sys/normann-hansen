@@ -32,20 +32,24 @@ interface StatusCardProps {
   scheduledProjects: ProjectOption[];
   myProjects: ProjectWithAddress[];
   totalWorkMinutesToday: number;
+  /** Today's scheduled shift for the open entry's project, when one exists. */
+  activeSchedule: { startTime: string; endTime: string } | null;
 }
 
 function formatHours(minutes: number): string {
   return (minutes / 60).toFixed(1).replace(".", ",");
 }
 
-function formatElapsed(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+/** "4:12" - hours:minutes, no seconds. The ring reads as a calm glance, not a stopwatch. */
+function formatElapsedShort(ms: number): string {
+  const totalMinutes = Math.max(0, Math.floor(ms / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}:${minutes.toString().padStart(2, "0")}`;
 }
+
+const RING_RADIUS = 46;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 // Buttons in this card are hand-styled to the mockup's own button language
 // (h-14, font-label-md, solid bg-error for the destructive CTA) rather than
@@ -54,22 +58,43 @@ function formatElapsed(ms: number): string {
 // (text-error, no background) don't match the mockup's bold h-14 buttons,
 // and this file's className merging is plain string concatenation (no
 // tailwind-merge), so overriding Button's baked-in classes risks losing the
-// cascade — same reasoning components/dashboard/needs-attention.tsx and
-// summary-cards.tsx already document for Card.
+// cascade — same reasoning components/dashboard/summary-cards.tsx already
+// documents for Card.
 const PRIMARY_BUTTON = "bg-primary text-on-primary hover:opacity-90 rounded-lg h-14 font-label-md text-label-md flex items-center justify-center gap-2 transition-opacity shadow-sm disabled:opacity-50";
 const SECONDARY_BUTTON = "bg-surface border border-outline-variant text-on-surface hover:bg-surface-container rounded-lg h-14 font-label-md text-label-md flex items-center justify-center gap-2 transition-colors disabled:opacity-50";
 const ERROR_BUTTON = "bg-error text-on-error hover:opacity-90 rounded-lg h-14 font-label-md text-label-md flex items-center justify-center gap-2 transition-opacity shadow-sm disabled:opacity-50";
 
-export function StatusCard({ status, openEntry, scheduledProjects, myProjects, totalWorkMinutesToday }: StatusCardProps) {
+function scheduleMinutes(schedule: { startTime: string; endTime: string }): number {
+  const [sh, sm] = schedule.startTime.split(":").map(Number);
+  const [eh, em] = schedule.endTime.split(":").map(Number);
+  return eh * 60 + em - (sh * 60 + sm);
+}
+
+export function StatusCard({
+  status,
+  openEntry,
+  scheduledProjects,
+  myProjects,
+  totalWorkMinutesToday,
+  activeSchedule,
+}: StatusCardProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
   const projectChoices = scheduledProjects.length > 0 ? scheduledProjects : myProjects;
   const [selectedProjectId, setSelectedProjectId] = useState(projectChoices[0]?.id ?? 0);
-  const [now, setNow] = useState(() => new Date());
+  // Starts null (not `new Date()`) so the server render and the first client
+  // render before hydration produce the same "00:00:00" - seeding this from
+  // the current time here diverges from the server's render instant by
+  // however long hydration takes, which is a real, reproducible React
+  // hydration-mismatch (confirmed live: SSR showed one elapsed second,
+  // the client another). The real current time is set in the effect below,
+  // strictly after mount, which is where a live clock is supposed to start.
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
     if (status !== "working") return;
+    setNow(new Date());
     const interval = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(interval);
   }, [status]);
@@ -89,34 +114,80 @@ export function StatusCard({ status, openEntry, scheduledProjects, myProjects, t
   const locationLabel = openEntryProject?.address ?? openEntry?.projectName ?? "";
 
   if (status === "working" && openEntry) {
-    const elapsedMs = now.getTime() - new Date(openEntry.startedAt).getTime();
+    const elapsedMs = now ? now.getTime() - new Date(openEntry.startedAt).getTime() : 0;
+    const scheduledMin = activeSchedule ? scheduleMinutes(activeSchedule) : null;
+    const shiftPct = scheduledMin && scheduledMin > 0 ? Math.min(100, Math.round(elapsedMs / 60000 / scheduledMin * 100)) : null;
+    const ringOffset = RING_CIRCUMFERENCE * (1 - (shiftPct ?? 0) / 100);
+
     return (
-      <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-primary relative overflow-hidden">
-        <div className="absolute -right-12 -top-12 w-32 h-32 bg-primary/5 rounded-full animate-pulse blur-2xl" />
-        <div className="flex items-center gap-2 mb-4">
-          <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-          <h2 className="font-label-md text-label-md text-primary font-bold tracking-wider">ARBEJDSDAG I GANG</h2>
+      <section className="bg-[#191c1d] rounded-[20px] p-6 relative overflow-hidden shadow-[0_12px_24px_-8px_rgba(0,53,148,0.35)]">
+        <div
+          className="absolute -top-10 -right-10 w-[180px] h-[180px] rounded-full pointer-events-none"
+          style={{ background: "radial-gradient(circle, rgba(0,74,198,0.5), transparent 70%)" }}
+        />
+        <div className="relative flex items-center gap-2 mb-5">
+          <span className="w-2 h-2 rounded-full bg-[#4ea1ff] animate-pulse" />
+          <h2 className="text-[12px] font-bold tracking-[0.1em] text-[#b8c8ff]">ARBEJDSDAG I GANG</h2>
         </div>
-        <div className="mb-4">
-          <div className="font-display text-display text-on-surface tabular-nums tracking-tighter animate-pulse">
-            {formatElapsed(elapsedMs)}
+
+        <div className="relative flex items-center gap-5 mb-5">
+          <div className="relative w-[104px] h-[104px] shrink-0">
+            <svg width="104" height="104" viewBox="0 0 104 104">
+              <circle cx="52" cy="52" r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="7" />
+              {shiftPct != null && (
+                <circle
+                  cx="52"
+                  cy="52"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="#4ea1ff"
+                  strokeWidth="7"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={ringOffset}
+                  strokeLinecap="round"
+                  transform="rotate(-90 52 52)"
+                />
+              )}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-[11px] text-[#8b93a8] font-semibold">TIMER</span>
+              <span className="text-[20px] font-extrabold text-white tabular-nums">{formatElapsedShort(elapsedMs)}</span>
+            </div>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-white mb-1.5">
+              <span className="material-symbols-outlined text-[16px] text-[#8b93a8]">location_on</span>
+              <span className="text-[14px] font-semibold truncate">{locationLabel}</span>
+            </div>
+            <p className="text-[12px] text-[#8b93a8] mb-3 pl-[22px]">
+              Startet {formatCopenhagenTime(new Date(openEntry.startedAt))}
+            </p>
+            {shiftPct != null && (
+              <div className="pl-[22px]">
+                <span className="text-[11px] font-bold text-[#4ea1ff] bg-[#4ea1ff26] px-2 py-0.5 rounded-full whitespace-nowrap">
+                  {shiftPct}% af planlagt vagt
+                </span>
+              </div>
+            )}
           </div>
         </div>
-        <div className="bg-surface-container-low rounded-lg p-3 mb-6 flex flex-col gap-1">
-          <div className="flex items-center gap-2 text-on-surface">
-            <span className="material-symbols-outlined text-[16px] text-on-surface-variant">location_on</span>
-            <span className="font-body-md text-body-md font-medium">{locationLabel}</span>
-          </div>
-          <div className="flex items-center gap-2 text-on-surface-variant ml-6">
-            <span className="font-label-md text-label-md">Startet {formatCopenhagenTime(new Date(openEntry.startedAt))}</span>
-          </div>
-        </div>
-        <div className="flex gap-3">
-          <button type="button" disabled={isPending} onClick={() => run(startBreakAction)} className={`flex-1 ${SECONDARY_BUTTON}`}>
+
+        <div className="relative flex gap-2.5">
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => run(startBreakAction)}
+            className="flex-1 h-[52px] rounded-xl bg-white/10 border border-white/[0.16] text-white text-[14px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
             <span className="material-symbols-outlined">pause</span>
             PAUSE
           </button>
-          <button type="button" disabled={isPending} onClick={() => run(clockOutAction)} className={`flex-[2] ${ERROR_BUTTON}`}>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => run(clockOutAction)}
+            className="flex-[2] h-[52px] rounded-xl bg-error text-white text-[14px] font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
             <span className="material-symbols-outlined">stop</span>
             STOP ARBEJDE
           </button>

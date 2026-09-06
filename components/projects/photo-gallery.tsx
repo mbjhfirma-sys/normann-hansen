@@ -4,11 +4,15 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { StatCard } from "@/components/projects/stat-card";
+import { formatRelativeCopenhagen } from "@/lib/time";
 
 interface Photo {
   id: number;
   blobUrl: string;
   note: string | null;
+  createdAt: Date;
+  userName: string;
 }
 
 export function PhotoGallery({
@@ -23,8 +27,18 @@ export function PhotoGallery({
   const [preview, setPreview] = useState<Photo | null>(null);
   const { showToast } = useToast();
 
+  const contributorCount = new Set(photos.map((p) => p.userName)).size;
+
   return (
     <div className="space-y-gutter">
+      {photos.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <StatCard icon="photo_camera" label="Billeder i alt" value={photos.length} />
+          <StatCard icon="schedule" label="Seneste upload" value={formatRelativeCopenhagen(photos[0].createdAt)} sublabel={photos[0].userName} />
+          <StatCard icon="group" label="Bidragydere" value={contributorCount} />
+        </div>
+      )}
+
       <form
         className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
         action={async (formData) => {
@@ -49,19 +63,25 @@ export function PhotoGallery({
             <button
               key={photo.id}
               onClick={() => setPreview(photo)}
-              className="aspect-square overflow-hidden rounded-lg border border-surface-variant"
+              className="text-left rounded-lg border border-surface-variant overflow-hidden bg-surface-container-lowest hover:shadow-md transition-shadow"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.blobUrl} alt={photo.note ?? "Projektbillede"} className="w-full h-full object-cover" />
+              <div className="aspect-square overflow-hidden">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.blobUrl} alt={photo.note ?? "Projektbillede"} className="w-full h-full object-cover" />
+              </div>
+              <div className="px-2.5 py-2">
+                <p className="font-label-md text-label-md text-on-surface font-medium truncate">{photo.userName}</p>
+                <p className="font-label-md text-label-md text-on-surface-variant">{formatRelativeCopenhagen(photo.createdAt)}</p>
+              </div>
             </button>
           ))}
         </div>
       )}
 
       {preview && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onClick={() => setPreview(null)}>
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={() => setPreview(null)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={preview.blobUrl} alt={preview.note ?? "Projektbillede"} className="max-w-3xl max-h-[80vh] rounded-lg" />
+          <img src={preview.blobUrl} alt={preview.note ?? "Projektbillede"} className="max-w-[min(48rem,90vw)] max-h-[80vh] rounded-lg" />
           {preview.note && <p className="absolute bottom-8 text-white font-body-md text-body-md">{preview.note}</p>}
         </div>
       )}
