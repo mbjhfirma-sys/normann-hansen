@@ -2,6 +2,7 @@ import { and, eq, gte, lte, desc } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { scheduleEntries, scheduleActivity, projects, users } from "@/db/schema";
+import { ensureProjectAssignment } from "./projects";
 import type { AppSession } from "./session";
 
 function addDays(dateStr: string, days: number): string {
@@ -78,6 +79,7 @@ export async function createScheduleEntry(
 ) {
   requireOwner(session);
   const [entry] = await db.insert(scheduleEntries).values(data).returning();
+  await ensureProjectAssignment(session, entry.projectId, entry.userId);
   await logActivity(session, "created", entry);
   return entry;
 }
@@ -90,6 +92,7 @@ export async function moveScheduleEntry(
   requireOwner(session);
   const [entry] = await db.update(scheduleEntries).set(changes).where(eq(scheduleEntries.id, entryId)).returning();
   if (!entry) throw new Error("Schedule entry not found");
+  await ensureProjectAssignment(session, entry.projectId, entry.userId);
   await logActivity(session, "moved", entry);
   return entry;
 }

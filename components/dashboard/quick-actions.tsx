@@ -24,12 +24,16 @@ export function QuickActions() {
           >
             Godkend timer
           </Link>
-          {/* No messaging or ad-hoc task-creation feature exists yet — shown to
-              match the mockup's button set, but intentionally non-interactive
-              rather than wired to something that doesn't exist. */}
-          <span className="text-[11.5px] font-semibold border border-surface-variant rounded-lg px-3 py-2 text-on-surface-variant cursor-default">
+          <Link
+            href="/beskeder"
+            className="text-[11.5px] font-semibold border border-surface-variant rounded-lg px-3 py-2 hover:bg-surface-container-low hover:border-primary transition-colors"
+          >
             Send besked
-          </span>
+          </Link>
+          {/* No ad-hoc task-creation feature exists (tasks are created from within
+              a project's Opgaver tab) — shown to match the mockup's button set,
+              but intentionally non-interactive rather than wired to something
+              that doesn't exist. */}
           <span className="text-[11.5px] font-semibold border border-surface-variant rounded-lg px-3 py-2 text-on-surface-variant cursor-default">
             Ny opgave
           </span>

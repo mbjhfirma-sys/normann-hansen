@@ -279,6 +279,24 @@ export async function getProjectAssignees(session: AppSession, projectId: number
     .where(eq(projectAssignments.projectId, projectId));
 }
 
+/**
+ * Scheduling a carpenter on a project (Kalender's "Ny vagt") is this app's
+ * only assignment workflow - there is no separate team-management UI. Called
+ * from lib/data/schedule.ts so a newly scheduled carpenter isn't locked out
+ * of the job they were just booked onto: getProjectDetail, listMyProjects
+ * and clockIn all gate on this exact table.
+ */
+export async function ensureProjectAssignment(session: AppSession, projectId: number, userId: number) {
+  requireOwner(session);
+  const [existing] = await db
+    .select({ id: projectAssignments.id })
+    .from(projectAssignments)
+    .where(and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, userId)))
+    .limit(1);
+  if (existing) return;
+  await db.insert(projectAssignments).values({ projectId, userId });
+}
+
 export type ProjectActivityItem =
   | { kind: "created"; createdAt: Date }
   | { kind: "photo"; id: number; actorName: string; createdAt: Date }

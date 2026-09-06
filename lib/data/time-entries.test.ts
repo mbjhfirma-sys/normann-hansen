@@ -160,7 +160,12 @@ describe("getMissingRegistrations", () => {
 
   afterEach(async () => {
     for (const { session, id } of cleanupSchedule.splice(0)) await deleteScheduleEntry(session, id);
-    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    // createScheduleEntry also creates a project_assignments row (see
+    // ensureProjectAssignment) - clear it or the project delete below fails.
+    for (const id of cleanupProjects.splice(0)) {
+      await deleteAllAssignmentsForProject(id);
+      await deleteTestProject(id);
+    }
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
 
