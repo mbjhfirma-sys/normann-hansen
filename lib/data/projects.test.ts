@@ -11,9 +11,18 @@ import {
   deleteAllDocumentsForProject,
   deleteAllNotesForProject,
 } from "@/db/test-helpers";
-import { projectAssignments, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes } from "@/db/schema";
+import { projects, projectAssignments, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes } from "@/db/schema";
 import { db } from "@/db";
-import { listProjects, createProject, getProjectAssignees, listMyProjects, getProjectsOverview, getProjectActivity } from "./projects";
+import {
+  listProjects,
+  createProject,
+  getProjectAssignees,
+  listMyProjects,
+  getProjectsOverview,
+  getProjectActivity,
+  updateProjectStatus,
+  deleteProject,
+} from "./projects";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -203,5 +212,67 @@ describe("getProjectAssignees", () => {
 
     const assignees = await getProjectAssignees(sessionFor(owner), project.id);
     expect(assignees.some((a) => a.id === carpenter.id)).toBe(true);
+  });
+});
+
+describe("updateProjectStatus", () => {
+  it("lets the owner change status, rejects a carpenter, and rejects an unknown project", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ status: "active" });
+    cleanupProjects.push(project.id);
+
+    const updated = await updateProjectStatus(sessionFor(owner), project.id, "completed");
+    expect(updated.status).toBe("completed");
+
+    await expect(updateProjectStatus(sessionFor(carpenter), project.id, "planned")).rejects.toThrow("Not authorized");
+    await expect(updateProjectStatus(sessionFor(owner), 999999, "planned")).rejects.toThrow("Project not found");
+  });
+});
+
+describe("deleteProject", () => {
+  it("removes the project along with its assignments, tasks, and photos", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const [task] = await db.insert(tasks).values({ projectId: project.id, title: "Test task" }).returning();
+    const [photo] = await db
+      .insert(projectPhotos)
+      .values({ projectId: project.id, userId: carpenter.id, blobUrl: "https://example.com/x.png" })
+      .returning();
+
+    await deleteProject(sessionFor(owner), project.id);
+
+    expect(await db.select().from(projects).where(eq(projects.id, project.id))).toHaveLength(0);
+    expect(await db.select().from(projectAssignments).where(eq(projectAssignments.projectId, project.id))).toHaveLength(0);
+    expect(await db.select().from(tasks).where(eq(tasks.id, task.id))).toHaveLength(0);
+    expect(await db.select().from(projectPhotos).where(eq(projectPhotos.id, photo.id))).toHaveLength(0);
+  }, 15000);
+
+  it("rejects a carpenter session", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    await expect(deleteProject(sessionFor(carpenter), project.id)).rejects.toThrow("Not authorized");
+  });
+
+  it("refuses to delete a project that has phases", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const parent = await createTestProject();
+    cleanupProjects.push(parent.id);
+    const phase = await createProject(sessionFor(owner), { name: "Phase 1", address: "Test", parentProjectId: parent.id });
+
+    await expect(deleteProject(sessionFor(owner), parent.id)).rejects.toThrow("faser");
+
+    await deleteTestProject(phase.id);
   });
 });

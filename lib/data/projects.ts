@@ -1,6 +1,16 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { projects, projectAssignments, users, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes } from "@/db/schema";
+import {
+  projects,
+  projectAssignments,
+  users,
+  tasks,
+  timeEntries,
+  projectPhotos,
+  projectDocuments,
+  projectNotes,
+  scheduleEntries,
+} from "@/db/schema";
 import { copenhagenDateString } from "@/lib/time";
 import type { AppSession } from "./session";
 
@@ -345,4 +355,46 @@ export async function getProjectActivity(session: AppSession, projectId: number,
   ];
 
   return items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
+}
+
+export async function updateProjectStatus(
+  session: AppSession,
+  projectId: number,
+  status: "planned" | "active" | "completed"
+) {
+  requireOwner(session);
+  const [updated] = await db.update(projects).set({ status }).where(eq(projects.id, projectId)).returning();
+  if (!updated) throw new Error("Project not found");
+  return updated;
+}
+
+/**
+ * Hard delete. Most project-scoped tables lack onDelete: cascade (schedule_activity,
+ * time_entry_activity and material_requests are the exceptions), so their rows are
+ * cleared explicitly before the project row itself - in any order, since none of
+ * them reference each other. A project with phases (other projects pointing at it
+ * via parentProjectId) is refused rather than silently cascading into deleting them.
+ */
+export async function deleteProject(session: AppSession, projectId: number) {
+  requireOwner(session);
+
+  const [childPhase] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.parentProjectId, projectId))
+    .limit(1);
+  if (childPhase) {
+    throw new Error("Projektet har underliggende faser - slet dem først");
+  }
+
+  await db.delete(projectAssignments).where(eq(projectAssignments.projectId, projectId));
+  await db.delete(scheduleEntries).where(eq(scheduleEntries.projectId, projectId));
+  await db.delete(timeEntries).where(eq(timeEntries.projectId, projectId));
+  await db.delete(tasks).where(eq(tasks.projectId, projectId));
+  await db.delete(projectPhotos).where(eq(projectPhotos.projectId, projectId));
+  await db.delete(projectDocuments).where(eq(projectDocuments.projectId, projectId));
+  await db.delete(projectNotes).where(eq(projectNotes.projectId, projectId));
+
+  const [deleted] = await db.delete(projects).where(eq(projects.id, projectId)).returning({ id: projects.id });
+  if (!deleted) throw new Error("Project not found");
 }

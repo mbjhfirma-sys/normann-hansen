@@ -19,3 +19,9 @@ export function parseCreateProjectInput(formData: FormData) {
     parentProjectId: formData.get("parentProjectId") || undefined,
   });
 }
+
+export const projectStatusSchema = z.enum(["planned", "active", "completed"]);
+
+export function parseProjectStatusInput(formData: FormData) {
+  return projectStatusSchema.safeParse(formData.get("status"));
+}
