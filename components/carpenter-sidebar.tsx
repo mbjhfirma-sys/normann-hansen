@@ -42,14 +42,14 @@ export function CarpenterSidebar({
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="px-4 py-6 mb-4 flex items-center justify-between">
+        <div className="px-4 py-6 mb-4 flex items-center justify-between gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="Normann & Hansen" className="h-14 w-auto" />
+          <img src="/logo.svg" alt="Normann & Hansen" className="h-10 lg:h-14 w-auto min-w-0" />
           <button
             type="button"
             onClick={onClose}
             aria-label="Luk menu"
-            className="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container"
+            className="lg:hidden shrink-0 p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container"
           >
             <span className="material-symbols-outlined">close</span>
           </button>
