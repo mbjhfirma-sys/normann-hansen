@@ -10,7 +10,7 @@ const baloo = Baloo_2({ subsets: ["latin"], weight: ["600", "700"], variable: "-
 const nunito = Nunito_Sans({ subsets: ["latin"], weight: ["400", "600", "700"], variable: "--font-nunito" });
 
 const DEV_ACCOUNTS = [
-  { label: "Micheal (ejer)", username: "martin", password: "owner123" },
+  { label: "Micheal (ejer)", username: "micheal", password: "Micheal123" },
   { label: "Mads Jensen (tømrer)", username: "mads", password: "carpenter123" },
   { label: "Peter Hansen (tømrer)", username: "peter", password: "carpenter123" },
   { label: "Jonas Nielsen (tømrer)", username: "jonas", password: "carpenter123" },

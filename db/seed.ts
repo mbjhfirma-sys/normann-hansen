@@ -12,12 +12,12 @@ async function main() {
   await db.delete(projects);
   await db.delete(users);
 
-  const ownerPasswordHash = await hashPassword("owner123");
+  const ownerPasswordHash = await hashPassword("Micheal123");
   const carpenterPasswordHash = await hashPassword("carpenter123");
 
   const [martin] = await db
     .insert(users)
-    .values({ name: "Micheal", username: "martin", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
+    .values({ name: "Micheal", username: "micheal", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
     .returning();
 
   const carpentersData = [
@@ -97,7 +97,7 @@ async function main() {
   ]);
 
   console.log("Seed complete.");
-  console.log("  Owner login:     martin / owner123");
+  console.log("  Owner login:     micheal / Micheal123");
   console.log("  Carpenter login: mads / carpenter123");
 }
 
