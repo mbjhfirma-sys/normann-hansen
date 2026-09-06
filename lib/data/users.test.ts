@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { timeEntries, projectAssignments } from "@/db/schema";
+import { users, timeEntries, projectAssignments } from "@/db/schema";
 import {
   createTestUser,
   createTestProject,
@@ -13,10 +13,12 @@ import {
   listCarpenters,
   getCarpenter,
   createCarpenter,
+  resetCarpenterPassword,
   getEmployeeWeekHours,
   getMyWeekHours,
   getEmployeeProjects,
 } from "./users";
+import { verifyPassword } from "@/lib/password";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -57,19 +59,51 @@ describe("listCarpenters / getCarpenter", () => {
 });
 
 describe("createCarpenter", () => {
-  it("creates a carpenter with a hashed password", async () => {
+  it("creates a carpenter with a hashed password and never returns the hash", async () => {
     const owner = await createTestUser({ role: "owner" });
     cleanupUsers.push(owner.id);
+    const username = `new_${Date.now()}`;
 
     const created = await createCarpenter(ownerSession(owner.id), {
       name: "Ny Tømrer",
-      email: `new-${Date.now()}@example.com`,
+      username,
       password: "startpassword",
     });
     cleanupUsers.push(created.id);
 
     expect(created.role).toBe("carpenter");
-    expect(created.passwordHash).not.toBe("startpassword");
+    expect(created.username).toBe(username);
+    expect(created).not.toHaveProperty("passwordHash");
+
+    const [row] = await db.select().from(users).where(eq(users.id, created.id));
+    expect(row.passwordHash).not.toBe("startpassword");
+    expect(await verifyPassword("startpassword", row.passwordHash)).toBe(true);
+  });
+
+  it("normalizes the username (case-insensitive, trimmed) and rejects a duplicate", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const base = `dup_${Date.now()}`;
+
+    const first = await createCarpenter(ownerSession(owner.id), { name: "First", username: `  ${base.toUpperCase()}  `, password: "password1" });
+    cleanupUsers.push(first.id);
+    expect(first.username).toBe(base);
+
+    await expect(
+      createCarpenter(ownerSession(owner.id), { name: "Second", username: base.toUpperCase(), password: "password2" })
+    ).rejects.toThrow("Brugernavn er allerede i brug");
+  });
+
+  it("rejects an invalid username", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    await expect(
+      createCarpenter(ownerSession(owner.id), { name: "X", username: "ab", password: "password" })
+    ).rejects.toThrow();
+    await expect(
+      createCarpenter(ownerSession(owner.id), { name: "X", username: "has space", password: "password" })
+    ).rejects.toThrow();
   });
 
   it("rejects a carpenter session", async () => {
@@ -79,10 +113,41 @@ describe("createCarpenter", () => {
     await expect(
       createCarpenter(carpenterSession(carpenter.id), {
         name: "X",
-        email: "x@example.com",
+        username: `x_${Date.now()}`,
         password: "password",
       })
     ).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("resetCarpenterPassword", () => {
+  it("lets the owner replace a carpenter's password", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    await resetCarpenterPassword(ownerSession(owner.id), carpenter.id, "brand-new-password");
+
+    const [row] = await db.select().from(users).where(eq(users.id, carpenter.id));
+    expect(await verifyPassword("brand-new-password", row.passwordHash)).toBe(true);
+  });
+
+  it("rejects a carpenter session, including resetting their own or another carpenter's password", async () => {
+    const carpenterA = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterA.id);
+    const carpenterB = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterB.id);
+
+    await expect(resetCarpenterPassword(carpenterSession(carpenterA.id), carpenterB.id, "x")).rejects.toThrow("Not authorized");
+    await expect(resetCarpenterPassword(carpenterSession(carpenterA.id), carpenterA.id, "x")).rejects.toThrow("Not authorized");
+  });
+
+  it("rejects resetting the owner's own account through this path", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    await expect(resetCarpenterPassword(ownerSession(owner.id), owner.id, "new-password")).rejects.toThrow("Employee not found");
   });
 });
 

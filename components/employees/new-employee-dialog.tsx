@@ -36,8 +36,8 @@ export function NewEmployeeDialog() {
                 <Input name="name" required />
               </div>
               <div>
-                <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Email</label>
-                <Input name="email" type="email" required />
+                <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Brugernavn</label>
+                <Input name="username" type="text" autoCapitalize="none" autoCorrect="off" required minLength={3} maxLength={30} />
               </div>
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Adgangskode</label>

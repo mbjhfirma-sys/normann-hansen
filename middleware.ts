@@ -18,6 +18,7 @@ const CARPENTER_PREFIXES = [
   "/mine-timer",
   "/mine-materialer",
   "/mine-beskeder",
+  "/mine-indstillinger",
 ];
 
 export default auth((req) => {

@@ -17,23 +17,23 @@ async function main() {
 
   const [martin] = await db
     .insert(users)
-    .values({ name: "Micheal", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
+    .values({ name: "Micheal", username: "martin", email: "martin@normann-hansen.dk", passwordHash: ownerPasswordHash, role: "owner" })
     .returning();
 
   const carpentersData = [
-    { name: "Mads Jensen", email: "mads.jensen@normann-hansen.dk" },
-    { name: "Peter Hansen", email: "peter.hansen@normann-hansen.dk" },
-    { name: "Jonas Nielsen", email: "jonas.nielsen@normann-hansen.dk" },
-    { name: "Anders Larsen", email: "anders.larsen@normann-hansen.dk" },
-    { name: "Thomas Berg", email: "thomas.berg@normann-hansen.dk" },
-    { name: "Lars Moller", email: "lars.moller@normann-hansen.dk" },
+    { name: "Mads Jensen", username: "mads", email: "mads.jensen@normann-hansen.dk" },
+    { name: "Peter Hansen", username: "peter", email: "peter.hansen@normann-hansen.dk" },
+    { name: "Jonas Nielsen", username: "jonas", email: "jonas.nielsen@normann-hansen.dk" },
+    { name: "Anders Larsen", username: "anders", email: "anders.larsen@normann-hansen.dk" },
+    { name: "Thomas Berg", username: "thomas", email: "thomas.berg@normann-hansen.dk" },
+    { name: "Lars Moller", username: "lars", email: "lars.moller@normann-hansen.dk" },
   ];
 
   const carpenters = [];
   for (const c of carpentersData) {
     const [row] = await db
       .insert(users)
-      .values({ name: c.name, email: c.email, passwordHash: carpenterPasswordHash, role: "carpenter" })
+      .values({ name: c.name, username: c.username, email: c.email, passwordHash: carpenterPasswordHash, role: "carpenter" })
       .returning();
     carpenters.push(row);
   }
@@ -97,8 +97,8 @@ async function main() {
   ]);
 
   console.log("Seed complete.");
-  console.log("  Owner login:     martin@normann-hansen.dk / owner123");
-  console.log("  Carpenter login: mads.jensen@normann-hansen.dk / carpenter123");
+  console.log("  Owner login:     martin / owner123");
+  console.log("  Carpenter login: mads / carpenter123");
 }
 
 main()

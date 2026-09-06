@@ -24,7 +24,12 @@ export const materialRequestUrgencyEnum = pgEnum("material_request_urgency", ["n
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  // Login identity. Stored pre-normalized (trimmed, lowercased) so uniqueness
+  // and lookup are both plain equality - see lib/username.ts.
+  username: text("username").notNull().unique(),
+  // No longer used for login; kept nullable for contact info that predates
+  // the username system (e.g. the owner's own profile in Indstillinger).
+  email: text("email").unique(),
   passwordHash: text("password_hash").notNull(),
   role: roleEnum("role").notNull(),
   avatarUrl: text("avatar_url"),

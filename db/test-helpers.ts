@@ -13,12 +13,15 @@ import {
 } from "./schema";
 import { hashPassword } from "@/lib/password";
 
-export async function createTestUser(overrides: Partial<{ name: string; role: "owner" | "carpenter" }> = {}) {
+export async function createTestUser(
+  overrides: Partial<{ name: string; username: string; role: "owner" | "carpenter" }> = {}
+) {
   const suffix = Math.random().toString(36).slice(2, 10);
   const [user] = await db
     .insert(users)
     .values({
       name: overrides.name ?? `Test User ${suffix}`,
+      username: overrides.username ?? `test_${suffix}`,
       email: `test-${suffix}@example.com`,
       passwordHash: await hashPassword("test-password"),
       role: overrides.role ?? "carpenter",

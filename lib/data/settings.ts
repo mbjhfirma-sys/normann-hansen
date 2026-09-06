@@ -68,7 +68,7 @@ export async function updateWeeklyHoursTarget(session: AppSession, weeklyHoursTa
 
 export async function getOwnProfile(session: AppSession) {
   const [user] = await db
-    .select({ id: users.id, name: users.name, email: users.email, phone: users.phone })
+    .select({ id: users.id, name: users.name, username: users.username, email: users.email, phone: users.phone })
     .from(users)
     .where(eq(users.id, session.user.id))
     .limit(1);
@@ -89,12 +89,16 @@ export async function updateOwnProfile(session: AppSession, data: { name: string
   return updated;
 }
 
+/**
+ * Any authenticated user - owner or carpenter - changes their OWN password.
+ * Identity comes from session.user.id (server-derived), never a caller-
+ * supplied id, so this can never be used to change someone else's password.
+ */
 export async function updatePassword(
   session: AppSession,
   currentPassword: string,
   newPassword: string
 ) {
-  requireOwner(session);
   const [user] = await db.select().from(users).where(eq(users.id, session.user.id)).limit(1);
   if (!user) throw new Error("User not found");
 

@@ -4,9 +4,8 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { updatePasswordAction } from "@/app/(owner)/indstillinger/actions";
 
-export function PasswordForm() {
+export function PasswordForm({ action }: { action: (formData: FormData) => Promise<{ error?: string }> }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -16,7 +15,7 @@ export function PasswordForm() {
       ref={formRef}
       className="space-y-4"
       action={async (formData) => {
-        const result = await updatePasswordAction(formData);
+        const result = await action(formData);
         if (result.error) {
           setError(result.error);
         } else {

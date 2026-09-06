@@ -106,7 +106,7 @@ describe("own profile", () => {
     const before = await getOwnProfile(session);
     expect(before.name).toBe("Original Name");
 
-    const updated = await updateOwnProfile(session, { name: "New Name", email: owner.email, phone: "+45 20 00 00 00" });
+    const updated = await updateOwnProfile(session, { name: "New Name", email: owner.email!, phone: "+45 20 00 00 00" });
     expect(updated.name).toBe("New Name");
     expect(updated.phone).toBe("+45 20 00 00 00");
   });
@@ -117,7 +117,7 @@ describe("own profile", () => {
     const other = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(other.id);
 
-    await expect(updateOwnProfile(ownerSession(owner.id), { name: "X", email: other.email })).rejects.toThrow(
+    await expect(updateOwnProfile(ownerSession(owner.id), { name: "X", email: other.email! })).rejects.toThrow(
       "E-mailadressen er allerede i brug"
     );
   });
@@ -145,12 +145,24 @@ describe("updatePassword", () => {
     ).rejects.toThrow("Forkert nuværende adgangskode");
   });
 
-  it("rejects a carpenter session", async () => {
+  it("lets a carpenter change their own password too", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
 
     await expect(
       updatePassword(carpenterSession(carpenter.id), "test-password", "new-password")
-    ).rejects.toThrow("Not authorized");
+    ).resolves.toBeUndefined();
+  });
+
+  it("never touches another user's password, even one with a different role", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    // The carpenter's own session can only ever change the carpenter's own row -
+    // there is no userId parameter for a caller to substitute the owner's id into.
+    await updatePassword(carpenterSession(carpenter.id), "test-password", "carpenter-new-pw");
+    await expect(updatePassword(ownerSession(owner.id), "test-password", "owner-new-pw")).resolves.toBeUndefined();
   });
 });

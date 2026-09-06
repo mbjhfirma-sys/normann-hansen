@@ -2,6 +2,7 @@ import { and, eq, gte, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
+import { normalizeUsername, isValidUsername } from "@/lib/username";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -12,26 +13,61 @@ function requireOwner(session: AppSession) {
 
 export async function listCarpenters(session: AppSession) {
   requireOwner(session);
-  return db.select().from(users).where(eq(users.role, "carpenter"));
+  return db
+    .select({ id: users.id, name: users.name, username: users.username, role: users.role, avatarUrl: users.avatarUrl, phone: users.phone, createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.role, "carpenter"));
 }
 
 export async function createCarpenter(
   session: AppSession,
-  data: { name: string; email: string; password: string }
+  data: { name: string; username: string; password: string }
 ) {
   requireOwner(session);
+  const username = normalizeUsername(data.username);
+  if (!isValidUsername(username)) {
+    throw new Error("Brugernavn skal være 3-30 tegn (kun bogstaver, tal og understreg)");
+  }
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
+  if (existing) {
+    throw new Error("Brugernavn er allerede i brug");
+  }
+
   const passwordHash = await hashPassword(data.password);
   const [carpenter] = await db
     .insert(users)
-    .values({ name: data.name, email: data.email, passwordHash, role: "carpenter" })
-    .returning();
+    .values({ name: data.name, username, passwordHash, role: "carpenter" })
+    .returning({ id: users.id, name: users.name, username: users.username, role: users.role });
   return carpenter;
+}
+
+/** Owner-only: replace an employee's password without knowing their current one. Never returns or logs the value. */
+export async function resetCarpenterPassword(session: AppSession, userId: number, newPassword: string) {
+  requireOwner(session);
+  const [carpenter] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.role, "carpenter")))
+    .limit(1);
+  if (!carpenter) throw new Error("Employee not found");
+
+  const passwordHash = await hashPassword(newPassword);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, carpenter.id));
 }
 
 export async function getCarpenter(session: AppSession, userId: number) {
   requireOwner(session);
   const [carpenter] = await db
-    .select()
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      role: users.role,
+      avatarUrl: users.avatarUrl,
+      phone: users.phone,
+      createdAt: users.createdAt,
+    })
     .from(users)
     .where(and(eq(users.id, userId), eq(users.role, "carpenter")))
     .limit(1);

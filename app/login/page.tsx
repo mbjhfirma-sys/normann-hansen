@@ -10,13 +10,13 @@ const baloo = Baloo_2({ subsets: ["latin"], weight: ["600", "700"], variable: "-
 const nunito = Nunito_Sans({ subsets: ["latin"], weight: ["400", "600", "700"], variable: "--font-nunito" });
 
 const DEV_ACCOUNTS = [
-  { label: "Micheal (ejer)", email: "martin@normann-hansen.dk", password: "owner123" },
-  { label: "Mads Jensen (tømrer)", email: "mads.jensen@normann-hansen.dk", password: "carpenter123" },
-  { label: "Peter Hansen (tømrer)", email: "peter.hansen@normann-hansen.dk", password: "carpenter123" },
-  { label: "Jonas Nielsen (tømrer)", email: "jonas.nielsen@normann-hansen.dk", password: "carpenter123" },
-  { label: "Anders Larsen (tømrer)", email: "anders.larsen@normann-hansen.dk", password: "carpenter123" },
-  { label: "Thomas Berg (tømrer)", email: "thomas.berg@normann-hansen.dk", password: "carpenter123" },
-  { label: "Lars Moller (tømrer)", email: "lars.moller@normann-hansen.dk", password: "carpenter123" },
+  { label: "Micheal (ejer)", username: "martin", password: "owner123" },
+  { label: "Mads Jensen (tømrer)", username: "mads", password: "carpenter123" },
+  { label: "Peter Hansen (tømrer)", username: "peter", password: "carpenter123" },
+  { label: "Jonas Nielsen (tømrer)", username: "jonas", password: "carpenter123" },
+  { label: "Anders Larsen (tømrer)", username: "anders", password: "carpenter123" },
+  { label: "Thomas Berg (tømrer)", username: "thomas", password: "carpenter123" },
+  { label: "Lars Moller (tømrer)", username: "lars", password: "carpenter123" },
 ];
 
 const inputClasses =
@@ -27,9 +27,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
 
-  async function handleQuickLogin(email: string, password: string) {
+  async function handleQuickLogin(username: string, password: string) {
     const formData = new FormData();
-    formData.set("email", email);
+    formData.set("username", username);
     formData.set("password", password);
     const result = await loginAction(formData);
     if (result.error) setError(result.error);
@@ -81,8 +81,8 @@ export default function LoginPage() {
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <label className="text-[13px] font-bold text-[#3A2A1E]">Email</label>
-            <input name="email" type="email" required placeholder="dig@normann-hansen.dk" className={inputClasses} />
+            <label className="text-[13px] font-bold text-[#3A2A1E]">Brugernavn</label>
+            <input name="username" type="text" autoCapitalize="none" autoCorrect="off" required placeholder="brugernavn" className={inputClasses} />
           </div>
           <div className="flex flex-col gap-1.5">
             <label className="text-[13px] font-bold text-[#3A2A1E]">Adgangskode</label>
@@ -105,9 +105,9 @@ export default function LoginPage() {
           <div className="grid grid-cols-1 gap-1">
             {DEV_ACCOUNTS.map((account) => (
               <button
-                key={account.email}
+                key={account.username}
                 type="button"
-                onClick={() => handleQuickLogin(account.email, account.password)}
+                onClick={() => handleQuickLogin(account.username, account.password)}
                 className="rounded-xl border border-[#FBE4CE] px-3 py-2 text-left text-[14px] text-[#3A2A1E] hover:bg-[#FFFAF3]"
               >
                 {account.label}

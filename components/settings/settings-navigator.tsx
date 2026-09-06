@@ -6,6 +6,7 @@ import { AccountForm } from "./account-form";
 import { PasswordForm } from "./password-form";
 import { WorkHoursForm } from "./work-hours-form";
 import { IntegrationsPanel } from "./integrations-panel";
+import { updatePasswordAction } from "@/app/(owner)/indstillinger/actions";
 
 type Section = "firma" | "konto" | "sikkerhed" | "arbejdstid" | "integrationer";
 
@@ -31,7 +32,7 @@ interface CompanySettings {
 }
 interface OwnProfile {
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
 }
 
@@ -73,7 +74,7 @@ export function SettingsNavigator({
 
         {active === "firma" && <CompanySettingsForm settings={companySettings} />}
         {active === "konto" && <AccountForm profile={profile} />}
-        {active === "sikkerhed" && <PasswordForm />}
+        {active === "sikkerhed" && <PasswordForm action={updatePasswordAction} />}
         {active === "arbejdstid" && <WorkHoursForm weeklyHoursTarget={weeklyHoursTarget} />}
         {active === "integrationer" && <IntegrationsPanel />}
       </div>

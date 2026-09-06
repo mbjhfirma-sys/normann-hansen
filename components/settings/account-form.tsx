@@ -8,7 +8,7 @@ import { updateOwnProfileAction } from "@/app/(owner)/indstillinger/actions";
 
 interface OwnProfile {
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
 }
 
@@ -35,7 +35,7 @@ export function AccountForm({ profile }: { profile: OwnProfile }) {
       </div>
       <div>
         <label className="block font-label-md text-label-md text-on-surface-variant mb-1">E-mail</label>
-        <Input name="email" type="email" required defaultValue={profile.email} />
+        <Input name="email" type="email" required defaultValue={profile.email ?? ""} />
       </div>
       <div>
         <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Telefon</label>

@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { verifyPassword } from "@/lib/password";
+import { normalizeUsername } from "@/lib/username";
+import { registerLoginFailure, isLockedOut } from "@/lib/login-rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
@@ -12,21 +14,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: {
-        email: { label: "Email", type: "email" },
+        username: { label: "Brugernavn", type: "text" },
         password: { label: "Adgangskode", type: "password" },
       },
       authorize: async (credentials) => {
-        const email = credentials?.email as string | undefined;
+        const rawUsername = credentials?.username as string | undefined;
         const password = credentials?.password as string | undefined;
-        if (!email || !password) return null;
+        if (!rawUsername || !password) return null;
 
-        const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-        if (!user) return null;
+        const username = normalizeUsername(rawUsername);
+        if (isLockedOut(username)) return null;
 
-        const valid = await verifyPassword(password, user.passwordHash);
-        if (!valid) return null;
+        const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
+        const valid = user ? await verifyPassword(password, user.passwordHash) : false;
+        if (!user || !valid) {
+          registerLoginFailure(username);
+          return null;
+        }
 
-        return { id: user.id, name: user.name, email: user.email, role: user.role };
+        return { id: user.id, name: user.name, role: user.role };
       },
     }),
   ],
