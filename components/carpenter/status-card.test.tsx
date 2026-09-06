@@ -84,6 +84,29 @@ describe("StatusCard", () => {
     expect(screen.getByText("4:13")).toBeInTheDocument();
   });
 
+  it("resyncs immediately on visibilitychange, without waiting for the next interval tick", () => {
+    const startedAt = new Date("2026-09-07T05:00:00.000Z");
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-07T09:12:00.000Z")); // 4h12m elapsed
+
+    renderCard({
+      status: "working",
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt },
+    });
+    expect(screen.getByText("4:12")).toBeInTheDocument();
+
+    // Simulate the tab being backgrounded for 10 minutes: real/system time moves
+    // on, but the interval never ticks (mobile browsers suspend it while hidden)
+    // - only a visibilitychange (returning to the tab) should catch it up.
+    vi.setSystemTime(new Date("2026-09-07T09:22:00.000Z")); // +10 min, no ticks fired
+    expect(screen.getByText("4:12")).toBeInTheDocument(); // still stale before resync
+
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(screen.getByText("4:22")).toBeInTheDocument();
+  });
+
   it("shows the percentage of the scheduled shift elapsed when a schedule exists", () => {
     const startedAt = new Date("2026-09-07T05:00:00.000Z");
     vi.useFakeTimers();

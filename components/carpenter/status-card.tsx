@@ -96,7 +96,24 @@ export function StatusCard({
     if (status !== "working") return;
     setNow(new Date());
     const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
+    // Mobile browsers throttle or fully suspend setInterval while the screen
+    // is locked or the tab/app is backgrounded - the elapsed time is always
+    // computed fresh from openEntry.startedAt (no drift), but the display
+    // would otherwise sit frozen at its last tick until the next one happens
+    // to fire. Resync immediately the moment the page is looked at again,
+    // rather than waiting up to a second for the interval to catch up.
+    const resync = () => {
+      if (document.visibilityState === "visible") setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", resync);
+    window.addEventListener("focus", resync);
+    window.addEventListener("pageshow", resync);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", resync);
+      window.removeEventListener("focus", resync);
+      window.removeEventListener("pageshow", resync);
+    };
   }, [status]);
 
   function run(action: () => Promise<void>) {
