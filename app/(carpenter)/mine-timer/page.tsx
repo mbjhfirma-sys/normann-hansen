@@ -29,7 +29,6 @@ export default async function CarpenterHoursPage({ searchParams }: { searchParam
   const avgMinutes = workedDays > 0 ? totalMinutes / workedDays : 0;
   const targetMinutes = weeklyHoursTarget * 60;
   const targetPct = targetMinutes > 0 ? Math.round((totalMinutes / targetMinutes) * 100) : 0;
-  const referenceMinutes = targetMinutes / 5;
 
   return (
     <div className="space-y-section-gap">
@@ -69,7 +68,7 @@ export default async function CarpenterHoursPage({ searchParams }: { searchParam
         <StatCard icon="trending_up" label="Gennemsnit" value={formatHours(avgMinutes)} sublabel="pr. arbejdsdag" />
       </div>
 
-      <WeekHoursBreakdown days={daysWithDates} referenceMinutes={referenceMinutes} todayDate={todayDate} />
+      <WeekHoursBreakdown days={daysWithDates} todayDate={todayDate} />
     </div>
   );
 }

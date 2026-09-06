@@ -8,20 +8,27 @@ function formatHours(minutes: number): string {
   return (minutes / 60).toFixed(1).replace(".", ",");
 }
 
+// The real work week: Mon-Thu 07:00-15:00 (8h), Fri 07:00-12:00 (5h) - the
+// progress bar compares each day against its own actual shift length rather
+// than an average of the weekly target across 5 identical days.
+function referenceMinutesFor(dateStr: string): number {
+  const isFriday = new Date(dateStr + "T00:00:00Z").getUTCDay() === 5;
+  return isFriday ? 300 : 480;
+}
+
 export function WeekHoursBreakdown({
   days,
-  referenceMinutes,
   todayDate,
 }: {
   days: { label: string; date: string; totalMinutes: number }[];
-  referenceMinutes: number;
   todayDate: string;
 }) {
   return (
     <div className="bg-surface-container-lowest rounded-xl border border-surface-variant divide-y divide-surface-variant overflow-hidden">
       {days.map((day) => {
         const isToday = day.date === todayDate;
-        const pct = referenceMinutes > 0 ? Math.min(100, Math.round((day.totalMinutes / referenceMinutes) * 100)) : 0;
+        const referenceMinutes = referenceMinutesFor(day.date);
+        const pct = Math.min(100, Math.round((day.totalMinutes / referenceMinutes) * 100));
         return (
           <div key={day.date} className={`flex items-center gap-4 py-3.5 px-4 ${isToday ? "bg-primary/5" : ""}`}>
             <div className="w-24 shrink-0">

@@ -67,11 +67,11 @@ describe("company settings", () => {
 });
 
 describe("weekly hours target", () => {
-  it("defaults to 40 when no settings row exists yet", async () => {
+  it("defaults to 37 when no settings row exists yet", async () => {
     const owner = await createTestUser({ role: "owner" });
     cleanupUsers.push(owner.id);
 
-    expect(await getWeeklyHoursTarget(ownerSession(owner.id))).toBe(40);
+    expect(await getWeeklyHoursTarget(ownerSession(owner.id))).toBe(37);
   });
 
   it("creates a settings row on first update and updates it afterwards, without touching other fields", async () => {
@@ -92,7 +92,7 @@ describe("weekly hours target", () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
 
-    expect(await getWeeklyHoursTarget(carpenterSession(carpenter.id))).toBe(40);
+    expect(await getWeeklyHoursTarget(carpenterSession(carpenter.id))).toBe(37);
     await expect(updateWeeklyHoursTarget(carpenterSession(carpenter.id), 40)).rejects.toThrow("Not authorized");
   });
 });

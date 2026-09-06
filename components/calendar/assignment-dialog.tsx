@@ -26,6 +26,13 @@ interface ScheduleEntry {
 
 type DialogState = { mode: "edit"; entry: ScheduleEntry } | { mode: "create"; userId: number; date: string };
 
+// The work week here is Mon-Thu 07:00-15:00, Fri 07:00-12:00 - default a new
+// shift's end time to match rather than a generic 08-hour guess.
+function defaultEndTimeFor(dateStr: string): string {
+  const isFriday = new Date(dateStr + "T00:00:00Z").getUTCDay() === 5;
+  return isFriday ? "12:00" : "15:00";
+}
+
 export function AssignmentDialog({
   state,
   carpenters,
@@ -46,7 +53,7 @@ export function AssignmentDialog({
   const [userId, setUserId] = useState(isEdit ? state.entry.userId : state.userId);
   const [date, setDate] = useState(isEdit ? state.entry.date : state.date);
   const [startTime, setStartTime] = useState(isEdit ? state.entry.startTime.slice(0, 5) : "07:00");
-  const [endTime, setEndTime] = useState(isEdit ? state.entry.endTime.slice(0, 5) : "15:00");
+  const [endTime, setEndTime] = useState(isEdit ? state.entry.endTime.slice(0, 5) : defaultEndTimeFor(state.date));
   const [error, setError] = useState<string | null>(null);
 
   async function handleSave() {

@@ -187,5 +187,6 @@ export const companySettings = pgTable("company_settings", {
   cvr: text("cvr"),
   address: text("address"),
   logoUrl: text("logo_url"),
-  weeklyHoursTarget: integer("weekly_hours_target").notNull().default(40),
+  // 37 = the real work week (Mon-Thu 07:00-15:00 + Fri 07:00-12:00).
+  weeklyHoursTarget: integer("weekly_hours_target").notNull().default(37),
 });

@@ -46,7 +46,8 @@ export async function updateCompanySettings(
  */
 export async function getWeeklyHoursTarget(session: AppSession): Promise<number> {
   const [settings] = await db.select({ weeklyHoursTarget: companySettings.weeklyHoursTarget }).from(companySettings).limit(1);
-  return settings?.weeklyHoursTarget ?? 40;
+  // 37 = the real work week (Mon-Thu 07:00-15:00 + Fri 07:00-12:00), not a round-number guess.
+  return settings?.weeklyHoursTarget ?? 37;
 }
 
 export async function updateWeeklyHoursTarget(session: AppSession, weeklyHoursTarget: number) {

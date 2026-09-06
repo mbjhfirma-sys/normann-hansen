@@ -1,0 +1,1 @@
+ALTER TABLE "company_settings" ALTER COLUMN "weekly_hours_target" SET DEFAULT 37;
