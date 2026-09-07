@@ -1,7 +1,8 @@
 import { requireSession } from "@/lib/data/session";
 import { getOwnProfile } from "@/lib/data/settings";
 import { PasswordForm } from "@/components/settings/password-form";
-import { changeOwnPasswordAction } from "./actions";
+import { MyPhoneForm } from "@/components/settings/my-phone-form";
+import { changeOwnPasswordAction, updateMyPhoneAction } from "./actions";
 
 export default async function CarpenterSettingsPage() {
   const session = await requireSession();
@@ -14,6 +15,14 @@ export default async function CarpenterSettingsPage() {
         <p className="font-body-md text-body-md text-on-surface-variant mt-1">
           {profile.name} &middot; @{profile.username}
         </p>
+      </div>
+
+      <div className="max-w-md">
+        <h3 className="font-title-lg text-title-lg text-on-surface mb-1">Kontaktoplysninger</h3>
+        <p className="font-body-md text-body-md text-on-surface-variant mb-4">
+          Vises for kollegaer på Kontakter-siden, så de kan ringe eller skrive til dig.
+        </p>
+        <MyPhoneForm phone={profile.phone} action={updateMyPhoneAction} />
       </div>
 
       <div className="max-w-md">

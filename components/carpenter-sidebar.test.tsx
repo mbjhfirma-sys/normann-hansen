@@ -21,9 +21,9 @@ describe("CarpenterSidebar", () => {
     expect(projectsLink).toHaveClass("text-primary");
   });
 
-  it("renders all seven carpenter sections", () => {
+  it("renders all eight carpenter sections", () => {
     render(<CarpenterSidebar />);
-    for (const label of ["Hjem", "Kalender", "Projekter", "Timer", "Materialer", "Beskeder", "Indstillinger"]) {
+    for (const label of ["Hjem", "Kalender", "Projekter", "Timer", "Materialer", "Beskeder", "Kontakter", "Indstillinger"]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
   });

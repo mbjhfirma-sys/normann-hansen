@@ -17,6 +17,7 @@ import {
   getEmployeeWeekHours,
   getMyWeekHours,
   getEmployeeProjects,
+  getContacts,
 } from "./users";
 import { verifyPassword } from "@/lib/password";
 import type { AppSession } from "./session";
@@ -229,5 +230,30 @@ describe("getEmployeeProjects", () => {
     expect(result.some((p) => p.name === "Unassigned")).toBe(false);
 
     await deleteAllAssignmentsForProject(assignedProject.id);
+  });
+});
+
+describe("getContacts", () => {
+  it("lists everyone except the caller, with role and phone", async () => {
+    const owner = await createTestUser({ role: "owner", name: "Contact Owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Contact Carpenter" });
+    cleanupUsers.push(carpenter.id);
+    await db.update(users).set({ phone: "+45 20 30 40 50" }).where(eq(users.id, carpenter.id));
+
+    const fromOwner = await getContacts(ownerSession(owner.id));
+    expect(fromOwner.some((c) => c.id === owner.id)).toBe(false); // never lists yourself
+    const carpenterEntry = fromOwner.find((c) => c.id === carpenter.id);
+    expect(carpenterEntry).toEqual({
+      id: carpenter.id,
+      name: "Contact Carpenter",
+      role: "carpenter",
+      phone: "+45 20 30 40 50",
+      avatarUrl: null,
+    });
+
+    const fromCarpenter = await getContacts(carpenterSession(carpenter.id));
+    expect(fromCarpenter.some((c) => c.id === carpenter.id)).toBe(false);
+    expect(fromCarpenter.some((c) => c.id === owner.id)).toBe(true);
   });
 });

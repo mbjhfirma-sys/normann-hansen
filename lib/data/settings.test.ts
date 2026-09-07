@@ -12,6 +12,7 @@ import {
   updateWeeklyHoursTarget,
   getOwnProfile,
   updateOwnProfile,
+  updateMyPhone,
 } from "./settings";
 import type { AppSession } from "./session";
 
@@ -164,5 +165,20 @@ describe("updatePassword", () => {
     // there is no userId parameter for a caller to substitute the owner's id into.
     await updatePassword(carpenterSession(carpenter.id), "test-password", "carpenter-new-pw");
     await expect(updatePassword(ownerSession(owner.id), "test-password", "owner-new-pw")).resolves.toBeUndefined();
+  });
+});
+
+describe("updateMyPhone", () => {
+  it("sets and clears the caller's own phone number", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const session = carpenterSession(carpenter.id);
+
+    const set = await updateMyPhone(session, "+45 20 30 40 50");
+    expect(set.phone).toBe("+45 20 30 40 50");
+    expect((await getOwnProfile(session)).phone).toBe("+45 20 30 40 50");
+
+    const cleared = await updateMyPhone(session, "   ");
+    expect(cleared.phone).toBeNull();
   });
 });

@@ -18,3 +18,11 @@ export function parseChangePasswordInput(formData: FormData) {
     confirmPassword: formData.get("confirmPassword"),
   });
 }
+
+// Danish mobile numbers: 8 digits, optionally spaced, optionally prefixed +45.
+// Empty is allowed - it just clears the number.
+const phoneSchema = z.string().trim().regex(/^$|^(\+45\s?)?(\d\s?){8}$/, "Ugyldigt telefonnummer");
+
+export function parsePhoneInput(formData: FormData) {
+  return phoneSchema.safeParse(formData.get("phone"));
+}

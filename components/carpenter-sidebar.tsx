@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { href: "/mine-timer", label: "Timer", icon: "timer" },
   { href: "/mine-materialer", label: "Materialer", icon: "inventory_2" },
   { href: "/mine-beskeder", label: "Beskeder", icon: "chat" },
+  { href: "/mine-kontakter", label: "Kontakter", icon: "contacts" },
   { href: "/mine-indstillinger", label: "Indstillinger", icon: "settings" },
 ];
 

@@ -1,9 +1,17 @@
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, lt, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { normalizeUsername, isValidUsername } from "@/lib/username";
 import type { AppSession } from "./session";
+
+/** Self-scoped: everyone else in the company, for the carpenter Kontakter page. */
+export async function getContacts(session: AppSession) {
+  return db
+    .select({ id: users.id, name: users.name, role: users.role, phone: users.phone, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(ne(users.id, session.user.id));
+}
 
 function requireOwner(session: AppSession) {
   if (session.user.role !== "owner") {

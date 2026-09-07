@@ -95,6 +95,17 @@ export async function updateOwnProfile(session: AppSession, data: { name: string
  * Identity comes from session.user.id (server-derived), never a caller-
  * supplied id, so this can never be used to change someone else's password.
  */
+
+/** Any authenticated user sets their own contact phone number, shown on the Kontakter page. */
+export async function updateMyPhone(session: AppSession, phone: string) {
+  const [updated] = await db
+    .update(users)
+    .set({ phone: phone.trim() || null })
+    .where(eq(users.id, session.user.id))
+    .returning({ id: users.id, phone: users.phone });
+  return updated;
+}
+
 export async function updatePassword(
   session: AppSession,
   currentPassword: string,
