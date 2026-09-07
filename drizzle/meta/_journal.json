@@ -99,6 +99,13 @@
       "when": 1788727075685,
       "tag": "0013_weekly_hours_target_default_37",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1788787021283,
+      "tag": "0014_notifications_read_at",
+      "breakpoints": true
     }
   ]
 }

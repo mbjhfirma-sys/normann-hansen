@@ -34,6 +34,10 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull(),
   avatarUrl: text("avatar_url"),
   phone: text("phone"),
+  // Everything with createdAt after this is "unread" in the notification bell.
+  // A single cursor (not per-notification-id) - same simple pattern as
+  // messageReadCursors, sized to what the bell actually needs.
+  notificationsReadAt: timestamp("notifications_read_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

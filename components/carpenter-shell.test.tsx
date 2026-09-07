@@ -8,11 +8,12 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/actions", () => ({
   signOutAction: vi.fn(),
+  markNotificationsReadAction: vi.fn(),
 }));
 
 function renderShell() {
   return render(
-    <CarpenterShell userName="Mads Jensen" hasUnreadMessages={false}>
+    <CarpenterShell userName="Mads Jensen" hasUnreadMessages={false} notifications={[]}>
       <p>Side-indhold</p>
     </CarpenterShell>
   );

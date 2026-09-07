@@ -130,6 +130,25 @@ export async function getRecentScheduleActivity(session: AppSession, limit = 6) 
     .limit(limit);
 }
 
+/** Self-scoped: a carpenter's own recent schedule changes, for the notification bell. */
+export async function getMyRecentScheduleActivity(session: AppSession, limit = 6) {
+  return db
+    .select({
+      id: scheduleActivity.id,
+      action: scheduleActivity.action,
+      actorName: actorUsers.name,
+      projectName: projects.name,
+      date: scheduleActivity.date,
+      createdAt: scheduleActivity.createdAt,
+    })
+    .from(scheduleActivity)
+    .innerJoin(actorUsers, eq(scheduleActivity.actorUserId, actorUsers.id))
+    .innerJoin(projects, eq(scheduleActivity.projectId, projects.id))
+    .where(eq(scheduleActivity.targetUserId, session.user.id))
+    .orderBy(desc(scheduleActivity.createdAt))
+    .limit(limit);
+}
+
 export async function copyPreviousWeekSchedule(session: AppSession, weekStart: string) {
   requireOwner(session);
   const previousWeekStart = addDays(weekStart, -7);

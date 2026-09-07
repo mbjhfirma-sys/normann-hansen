@@ -1,4 +1,5 @@
 import { NotificationBell } from "@/components/notification-bell";
+import { markNotificationsReadAction } from "@/app/actions";
 import type { Notification } from "@/lib/data/notifications";
 
 export function TopAppBar({
@@ -31,7 +32,7 @@ export function TopAppBar({
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <NotificationBell notifications={notifications} />
+        <NotificationBell notifications={notifications} onMarkAllRead={markNotificationsReadAction} />
         <div className="w-9 h-9 rounded-[10px] bg-primary text-on-primary flex items-center justify-center text-[13px] font-bold shrink-0">
           {initial}
         </div>

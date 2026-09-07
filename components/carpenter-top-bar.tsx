@@ -1,4 +1,16 @@
-export function CarpenterTopBar({ userName, onMenuClick }: { userName: string; onMenuClick?: () => void }) {
+import { NotificationBell } from "@/components/notification-bell";
+import { markNotificationsReadAction } from "@/app/actions";
+import type { Notification } from "@/lib/data/notifications";
+
+export function CarpenterTopBar({
+  userName,
+  notifications,
+  onMenuClick,
+}: {
+  userName: string;
+  notifications: Notification[];
+  onMenuClick?: () => void;
+}) {
   const initial = userName.charAt(0).toUpperCase();
 
   return (
@@ -12,8 +24,11 @@ export function CarpenterTopBar({ userName, onMenuClick }: { userName: string; o
         <span className="material-symbols-outlined">menu</span>
       </button>
       <div className="hidden lg:block" />
-      <div className="w-9 h-9 rounded-[10px] bg-primary text-on-primary flex items-center justify-center text-[13px] font-bold shrink-0">
-        {initial}
+      <div className="flex items-center gap-3">
+        <NotificationBell notifications={notifications} onMarkAllRead={markNotificationsReadAction} />
+        <div className="w-9 h-9 rounded-[10px] bg-primary text-on-primary flex items-center justify-center text-[13px] font-bold shrink-0">
+          {initial}
+        </div>
       </div>
     </header>
   );

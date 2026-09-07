@@ -74,6 +74,29 @@ export function formatRelativeCopenhagen(date: Date): string {
   return day;
 }
 
+const NOTIFICATION_WEEKDAY_FORMAT = new Intl.DateTimeFormat("da-DK", { weekday: "long", timeZone: "Europe/Copenhagen" });
+
+/** "Lige nu" / "2 min. siden" / "1 t. siden" / "I går" / a weekday name / a short date - finer-grained than formatRelativeCopenhagen, for a notification feed. */
+export function formatNotificationTime(date: Date): string {
+  const diffMs = Date.now() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "Lige nu";
+  if (diffMin < 60) return `${diffMin} min. siden`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours} t. siden`;
+
+  const yesterday = copenhagenDateString(new Date(Date.now() - 24 * 60 * 60 * 1000));
+  if (copenhagenDateString(date) === yesterday) return "I går";
+
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffDays < 7) {
+    const weekday = NOTIFICATION_WEEKDAY_FORMAT.format(date);
+    return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  }
+
+  return formatCopenhagenDayLabel(date);
+}
+
 /**
  * Inverse of copenhagenDateString/formatCopenhagenTime: given a wall-clock
  * date+time as observed in Copenhagen, returns the UTC instant it represents.

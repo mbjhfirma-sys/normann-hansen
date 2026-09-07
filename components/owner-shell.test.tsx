@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/app/actions", () => ({
   signOutAction: vi.fn(),
+  markNotificationsReadAction: vi.fn(),
 }));
 
 function renderShell() {
