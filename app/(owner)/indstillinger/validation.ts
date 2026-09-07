@@ -62,3 +62,17 @@ export function parseChangePasswordInput(formData: FormData) {
     confirmPassword: formData.get("confirmPassword"),
   });
 }
+
+export const externalContactSchema = z.object({
+  name: z.string().min(1, "Navn er påkrævet"),
+  title: optionalText(),
+  phone: optionalText(),
+});
+
+export function parseExternalContactInput(formData: FormData) {
+  return externalContactSchema.safeParse({
+    name: formData.get("name"),
+    title: formData.get("title"),
+    phone: formData.get("phone"),
+  });
+}

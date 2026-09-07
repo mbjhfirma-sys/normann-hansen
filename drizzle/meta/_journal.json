@@ -106,6 +106,13 @@
       "when": 1788787021283,
       "tag": "0014_notifications_read_at",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1788796253765,
+      "tag": "0015_external_contacts",
+      "breakpoints": true
     }
   ]
 }

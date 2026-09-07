@@ -194,3 +194,14 @@ export const companySettings = pgTable("company_settings", {
   // 37 = the real work week (Mon-Thu 07:00-15:00 + Fri 07:00-12:00).
   weeklyHoursTarget: integer("weekly_hours_target").notNull().default(37),
 });
+
+// People carpenters may need to call (e.g. a building caretaker) who aren't
+// app users - no login, no role, just a name/title/phone for the Kontakter
+// page. Owner-managed from Indstillinger.
+export const externalContacts = pgTable("external_contacts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  title: text("title"),
+  phone: text("phone"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

@@ -6,9 +6,10 @@ import { AccountForm } from "./account-form";
 import { PasswordForm } from "./password-form";
 import { WorkHoursForm } from "./work-hours-form";
 import { IntegrationsPanel } from "./integrations-panel";
+import { ExternalContactsPanel } from "./external-contacts-panel";
 import { updatePasswordAction } from "@/app/(owner)/indstillinger/actions";
 
-type Section = "firma" | "konto" | "sikkerhed" | "arbejdstid" | "integrationer";
+type Section = "firma" | "konto" | "sikkerhed" | "arbejdstid" | "kontakter" | "integrationer";
 
 const SECTIONS: { key: Section; label: string; icon: string; title: string; description: string }[] = [
   { key: "firma", label: "Firma", icon: "domain", title: "Firmaoplysninger", description: "Vises på fakturaer og i appens header." },
@@ -20,6 +21,13 @@ const SECTIONS: { key: Section; label: string; icon: string; title: string; desc
     icon: "schedule",
     title: "Arbejdstid & kapacitet",
     description: "Det ugentlige timemål virksomheden planlægger ud fra.",
+  },
+  {
+    key: "kontakter",
+    label: "Eksterne kontakter",
+    icon: "contacts",
+    title: "Eksterne kontakter",
+    description: "Folk uden en konto i appen (fx ejendomsfunktionærer) - vises for tømrerne på deres Kontakter-side.",
   },
   { key: "integrationer", label: "Integrationer", icon: "cable", title: "Integrationer", description: "Status på tilkoblede tjenester." },
 ];
@@ -35,15 +43,23 @@ interface OwnProfile {
   email: string | null;
   phone: string | null;
 }
+interface ExternalContact {
+  id: number;
+  name: string;
+  title: string | null;
+  phone: string | null;
+}
 
 export function SettingsNavigator({
   companySettings,
   weeklyHoursTarget,
   profile,
+  externalContacts,
 }: {
   companySettings: CompanySettings | null;
   weeklyHoursTarget: number;
   profile: OwnProfile;
+  externalContacts: ExternalContact[];
 }) {
   const [active, setActive] = useState<Section>("firma");
   const activeSection = SECTIONS.find((s) => s.key === active)!;
@@ -76,6 +92,7 @@ export function SettingsNavigator({
         {active === "konto" && <AccountForm profile={profile} />}
         {active === "sikkerhed" && <PasswordForm action={updatePasswordAction} />}
         {active === "arbejdstid" && <WorkHoursForm weeklyHoursTarget={weeklyHoursTarget} />}
+        {active === "kontakter" && <ExternalContactsPanel contacts={externalContacts} />}
         {active === "integrationer" && <IntegrationsPanel />}
       </div>
     </div>

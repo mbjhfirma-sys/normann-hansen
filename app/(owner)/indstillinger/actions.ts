@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
 import { updateCompanySettings, updateWeeklyHoursTarget, updatePassword, updateOwnProfile } from "@/lib/data/settings";
-import { parseCompanySettingsInput, parseChangePasswordInput, parseWorkHoursInput, parseOwnProfileInput } from "./validation";
+import { createExternalContact, deleteExternalContact } from "@/lib/data/external-contacts";
+import {
+  parseCompanySettingsInput,
+  parseChangePasswordInput,
+  parseWorkHoursInput,
+  parseOwnProfileInput,
+  parseExternalContactInput,
+} from "./validation";
 
 export type SettingsActionResult = { error?: string };
 
@@ -61,5 +68,34 @@ export async function updatePasswordAction(formData: FormData): Promise<Settings
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Kunne ikke skifte adgangskode" };
   }
+  return {};
+}
+
+export async function createExternalContactAction(formData: FormData): Promise<SettingsActionResult> {
+  const parsed = parseExternalContactInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  try {
+    await createExternalContact(session, parsed.data);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke oprette kontakt" };
+  }
+  revalidatePath("/indstillinger");
+  revalidatePath("/mine-kontakter");
+  return {};
+}
+
+export async function deleteExternalContactAction(id: number): Promise<SettingsActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await deleteExternalContact(session, id);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke slette kontakt" };
+  }
+  revalidatePath("/indstillinger");
+  revalidatePath("/mine-kontakter");
   return {};
 }
