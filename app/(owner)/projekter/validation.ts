@@ -1,18 +1,27 @@
 import { z } from "zod";
 
-export const createProjectSchema = z.object({
-  name: z.string().min(1, "Navn er påkrævet"),
-  address: z.string().min(1, "Adresse er påkrævet"),
-  description: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  parentProjectId: z.coerce.number().optional(),
-});
+export const createProjectSchema = z
+  .object({
+    name: z.string().min(1, "Navn er påkrævet"),
+    // Optional here: a Etape/Blok created under a parent inherits the
+    // parent's address (see lib/data/projects.ts createProject) unless the
+    // owner gives it a different one - only a top-level project must have
+    // its own.
+    address: z.string().optional(),
+    description: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    parentProjectId: z.coerce.number().optional(),
+  })
+  .refine((data) => data.parentProjectId != null || !!data.address?.trim(), {
+    message: "Adresse er påkrævet",
+    path: ["address"],
+  });
 
 export function parseCreateProjectInput(formData: FormData) {
   return createProjectSchema.safeParse({
     name: formData.get("name"),
-    address: formData.get("address"),
+    address: formData.get("address") || undefined,
     description: formData.get("description") || undefined,
     startDate: formData.get("startDate") || undefined,
     endDate: formData.get("endDate") || undefined,
@@ -24,4 +33,18 @@ export const projectStatusSchema = z.enum(["planned", "active", "completed"]);
 
 export function parseProjectStatusInput(formData: FormData) {
   return projectStatusSchema.safeParse(formData.get("status"));
+}
+
+export const createExtraWorkCaseSchema = z.object({
+  projectId: z.coerce.number(),
+  title: z.string().min(1, "Titel er påkrævet"),
+  description: z.string().optional(),
+});
+
+export function parseCreateExtraWorkCaseInput(formData: FormData) {
+  return createExtraWorkCaseSchema.safeParse({
+    projectId: formData.get("projectId"),
+    title: formData.get("title"),
+    description: formData.get("description") || undefined,
+  });
 }

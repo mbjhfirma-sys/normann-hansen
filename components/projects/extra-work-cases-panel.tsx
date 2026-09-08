@@ -1,0 +1,68 @@
+"use client";
+
+import { useTransition } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { ExtraWorkCaseDialog } from "./extra-work-case-dialog";
+import { toggleExtraWorkCaseStatusAction } from "@/app/(owner)/projekter/actions";
+
+export type ExtraWorkCaseRow = {
+  id: number;
+  projectId: number;
+  projectName: string;
+  title: string;
+  description: string | null;
+  status: "open" | "completed";
+};
+
+export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; cases: ExtraWorkCaseRow[] }) {
+  const [isPending, startTransition] = useTransition();
+  const { showToast } = useToast();
+
+  function toggle(row: ExtraWorkCaseRow) {
+    const nextStatus = row.status === "open" ? "completed" : "open";
+    startTransition(async () => {
+      const result = await toggleExtraWorkCaseStatusAction(row.id, projectId, nextStatus);
+      if (result.error) showToast(result.error);
+    });
+  }
+
+  return (
+    <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
+      <div className="flex items-center justify-between mb-3">
+        <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">
+          Ekstraopgaver {cases.length > 0 ? `(${cases.length})` : ""}
+        </h4>
+        <ExtraWorkCaseDialog projectId={projectId} />
+      </div>
+      {cases.length === 0 ? (
+        <div className="border border-dashed border-outline-variant rounded-lg p-6 text-center">
+          <p className="font-body-md text-body-md text-on-surface-variant max-w-md mx-auto">
+            Ingen ekstraopgaver endnu. Opret en, når der skal udføres arbejde uden for den almindelige produktionsplan.
+          </p>
+        </div>
+      ) : (
+        <div className="border border-surface-variant rounded-xl overflow-hidden divide-y divide-surface-variant">
+          {cases.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="font-body-md text-body-md text-on-surface font-semibold truncate">{c.title}</p>
+                {c.description && <p className="font-label-md text-label-md text-on-surface-variant truncate">{c.description}</p>}
+                {c.projectId !== projectId && (
+                  <p className="font-label-md text-label-md text-on-surface-variant">{c.projectName}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge variant={c.status === "open" ? "primary" : "neutral"}>{c.status === "open" ? "Åben" : "Afsluttet"}</Badge>
+                <Button variant="secondary" disabled={isPending} onClick={() => toggle(c)}>
+                  {c.status === "open" ? "Afslut" : "Genåbn"}
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

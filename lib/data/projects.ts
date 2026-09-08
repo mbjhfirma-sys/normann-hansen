@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   projects,
@@ -41,6 +41,102 @@ export async function listSchedulableProjects(session: AppSession) {
 export async function getProjectPhases(session: AppSession, projectId: number) {
   await getProjectDetail(session, projectId);
   return db.select().from(projects).where(eq(projects.parentProjectId, projectId));
+}
+
+export type HoursSplit = { productionMinutes: number; extraMinutes: number; totalMinutes: number };
+export type PhaseHoursSummary = { id: number; name: string; address: string; status: string } & HoursSplit;
+
+/**
+ * Own (not descendants') minutes for each of the given project ids, split by
+ * bonusEligible - production (normal work) vs extra-work. An open entry
+ * (endedAt null) counts up to now, same convention as getProjectHours.
+ */
+async function getOwnHoursByProject(projectIds: number[]): Promise<Map<number, { productionMinutes: number; extraMinutes: number }>> {
+  const byProject = new Map<number, { productionMinutes: number; extraMinutes: number }>();
+  for (const id of projectIds) byProject.set(id, { productionMinutes: 0, extraMinutes: 0 });
+  if (projectIds.length === 0) return byProject;
+
+  const rows = await db
+    .select({
+      projectId: timeEntries.projectId,
+      bonusEligible: timeEntries.bonusEligible,
+      minutes: sql<number>`coalesce(sum(extract(epoch from (coalesce(${timeEntries.endedAt}, now()) - ${timeEntries.startedAt})) / 60), 0)`.mapWith(
+        Number
+      ),
+    })
+    .from(timeEntries)
+    .where(and(eq(timeEntries.type, "work"), inArray(timeEntries.projectId, projectIds)))
+    .groupBy(timeEntries.projectId, timeEntries.bonusEligible);
+
+  for (const row of rows) {
+    const entry = byProject.get(row.projectId)!;
+    if (row.bonusEligible) entry.productionMinutes += row.minutes;
+    else entry.extraMinutes += row.minutes;
+  }
+  return byProject;
+}
+
+function toHoursSplit(h: { productionMinutes: number; extraMinutes: number }): HoursSplit {
+  return { ...h, totalMinutes: h.productionMinutes + h.extraMinutes };
+}
+
+/** projectId's own production/extra split (its own logged hours only, no descendants). */
+export async function getProjectOwnHoursSplit(session: AppSession, projectId: number): Promise<HoursSplit> {
+  await getProjectDetail(session, projectId);
+  const byProject = await getOwnHoursByProject([projectId]);
+  return toHoursSplit(byProject.get(projectId)!);
+}
+
+/**
+ * Etaper directly under projectId, each with a Blok's hours already merged
+ * into its own (bounded one level down - Bloks can't have children of their
+ * own, so this never needs to recurse further). This is what the project
+ * detail page's "Etaper" (or "Blokke", depending on which level projectId is)
+ * list renders.
+ */
+export async function getProjectPhaseSummaries(session: AppSession, projectId: number): Promise<PhaseHoursSummary[]> {
+  await getProjectDetail(session, projectId);
+
+  const phases = await db.select().from(projects).where(eq(projects.parentProjectId, projectId));
+  if (phases.length === 0) return [];
+
+  const phaseIds = phases.map((p) => p.id);
+  const bloks = await db.select().from(projects).where(inArray(projects.parentProjectId, phaseIds));
+  const hoursById = await getOwnHoursByProject([...phaseIds, ...bloks.map((b) => b.id)]);
+
+  const blokIdsByPhase = new Map<number, number[]>();
+  for (const b of bloks) {
+    const list = blokIdsByPhase.get(b.parentProjectId!) ?? [];
+    list.push(b.id);
+    blokIdsByPhase.set(b.parentProjectId!, list);
+  }
+
+  return phases.map((phase) => {
+    const own = hoursById.get(phase.id)!;
+    const merged = (blokIdsByPhase.get(phase.id) ?? []).reduce(
+      (acc, id) => {
+        const h = hoursById.get(id)!;
+        return { productionMinutes: acc.productionMinutes + h.productionMinutes, extraMinutes: acc.extraMinutes + h.extraMinutes };
+      },
+      { ...own }
+    );
+    return { id: phase.id, name: phase.name, address: phase.address, status: phase.status, ...toHoursSplit(merged) };
+  });
+}
+
+/** Bloks directly under one Etape, with their own hours (a Blok has no children of its own). */
+export async function getBlokHoursSummaries(session: AppSession, etapeProjectId: number): Promise<PhaseHoursSummary[]> {
+  await getProjectDetail(session, etapeProjectId);
+  const bloks = await db.select().from(projects).where(eq(projects.parentProjectId, etapeProjectId));
+  if (bloks.length === 0) return [];
+  const hoursById = await getOwnHoursByProject(bloks.map((b) => b.id));
+  return bloks.map((b) => ({
+    id: b.id,
+    name: b.name,
+    address: b.address,
+    status: b.status,
+    ...toHoursSplit(hoursById.get(b.id)!),
+  }));
 }
 
 export type ProjectPhaseRow = {
@@ -182,33 +278,46 @@ export async function getProjectsOverview(session: AppSession, weekStart: string
     childIdsByParent.set(r.parentProjectId, list);
   }
 
+  function mergeInto(base: ProjectPhaseRow, child: ProjectPhaseRow): ProjectPhaseRow {
+    return {
+      ...base,
+      team: mergeTeam(base.team, child.team),
+      taskCount: base.taskCount + child.taskCount,
+      completedTaskCount: base.completedTaskCount + child.completedTaskCount,
+      weekMinutes: base.weekMinutes + child.weekMinutes,
+      lastActivityAt:
+        child.lastActivityAt && (!base.lastActivityAt || child.lastActivityAt > base.lastActivityAt)
+          ? child.lastActivityAt
+          : base.lastActivityAt,
+      overdue: base.overdue || child.overdue,
+    };
+  }
+
+  // Depth is capped at Project -> Etape -> Blok (enforced in createProject),
+  // so merging one explicit level down twice - a Blok's own row into its
+  // Etape, then that merged Etape into its top-level project - reaches every
+  // descendant without open-ended recursion. Without this, hours logged at
+  // the Blok level would silently vanish from the project's rollup.
+  function withOwnChildrenMerged(id: number): ProjectPhaseRow {
+    const childIds = childIdsByParent.get(id) ?? [];
+    return childIds.reduce((acc, childId) => mergeInto(acc, rowById.get(childId)!), rowById.get(id)!);
+  }
+
   return baseRows
     .filter((r) => r.parentProjectId == null)
     .map((r) => {
-      const own = rowById.get(r.id)!;
-      const phases = (childIdsByParent.get(r.id) ?? []).map((id) => rowById.get(id)!);
-
-      const merged = phases.reduce(
-        (acc, p) => ({
-          team: mergeTeam(acc.team, p.team),
-          taskCount: acc.taskCount + p.taskCount,
-          completedTaskCount: acc.completedTaskCount + p.completedTaskCount,
-          weekMinutes: acc.weekMinutes + p.weekMinutes,
-          lastActivityAt: p.lastActivityAt && (!acc.lastActivityAt || p.lastActivityAt > acc.lastActivityAt) ? p.lastActivityAt : acc.lastActivityAt,
-          overdue: acc.overdue || p.overdue,
-        }),
-        {
-          team: own.team,
-          taskCount: own.taskCount,
-          completedTaskCount: own.completedTaskCount,
-          weekMinutes: own.weekMinutes,
-          lastActivityAt: own.lastActivityAt,
-          overdue: own.overdue,
-        }
-      );
-
-      return { ...own, ...merged, phases };
+      const phases = (childIdsByParent.get(r.id) ?? []).map((id) => withOwnChildrenMerged(id));
+      const merged = phases.reduce((acc, p) => mergeInto(acc, p), rowById.get(r.id)!);
+      return { ...rowById.get(r.id)!, ...merged, phases };
     });
+}
+
+/** 0 = top-level project, 1 = Etape, 2 = Blok. Bounded to at most two hops. */
+export async function getProjectDepth(session: AppSession, projectId: number): Promise<0 | 1 | 2> {
+  const project = await getProjectDetail(session, projectId);
+  if (project.parentProjectId == null) return 0;
+  const parent = await getProjectDetail(session, project.parentProjectId);
+  return parent.parentProjectId == null ? 1 : 2;
 }
 
 export async function getProjectDetail(session: AppSession, projectId: number) {
@@ -230,7 +339,7 @@ export async function createProject(
   session: AppSession,
   data: {
     name: string;
-    address: string;
+    address?: string;
     description?: string;
     startDate?: string;
     endDate?: string;
@@ -241,21 +350,46 @@ export async function createProject(
     throw new Error("Not authorized");
   }
 
+  let address = data.address?.trim() ? data.address : undefined;
+
   if (data.parentProjectId != null) {
     const [parent] = await db
-      .select({ parentProjectId: projects.parentProjectId })
+      .select({ address: projects.address, parentProjectId: projects.parentProjectId })
       .from(projects)
       .where(eq(projects.id, data.parentProjectId))
       .limit(1);
     if (!parent) throw new Error("Overordnet projekt findes ikke");
-    if (parent.parentProjectId != null) throw new Error("Kan ikke oprette en fase under en fase");
+
+    // Depth is exactly two levels below a top-level project: Project (depth 0,
+    // parentProjectId null) -> Etape (depth 1) -> Blok (depth 2). parent at
+    // depth 1 has its own parentProjectId set but that grandparent is a
+    // depth-0 project (parentProjectId null) - allowed. parent at depth 2
+    // (a Blok) has a grandparent that is itself depth 1, i.e. its
+    // parentProjectId is also set - refused, so the tree never grows a
+    // third level.
+    if (parent.parentProjectId != null) {
+      const [grandparent] = await db
+        .select({ parentProjectId: projects.parentProjectId })
+        .from(projects)
+        .where(eq(projects.id, parent.parentProjectId))
+        .limit(1);
+      if (grandparent?.parentProjectId != null) {
+        throw new Error("Kan ikke oprette endnu et niveau under en blok");
+      }
+    }
+
+    // A sub-level project (Etape or Blok) usually shares its parent's
+    // address - only ask the owner for one when it actually differs.
+    if (!address) address = parent.address;
   }
+
+  if (!address) throw new Error("Adresse er påkrævet");
 
   const [project] = await db
     .insert(projects)
     .values({
       name: data.name,
-      address: data.address,
+      address,
       description: data.description,
       startDate: data.startDate,
       endDate: data.endDate,

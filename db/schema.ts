@@ -6,6 +6,7 @@ import {
   date,
   time,
   integer,
+  boolean,
   pgEnum,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
@@ -20,6 +21,7 @@ export const timeEntryActivityActionEnum = pgEnum("time_entry_activity_action", 
 export const messageTypeEnum = pgEnum("message_type", ["broadcast", "direct"]);
 export const materialRequestStatusEnum = pgEnum("material_request_status", ["pending", "approved", "rejected", "fulfilled"]);
 export const materialRequestUrgencyEnum = pgEnum("material_request_urgency", ["normal", "urgent"]);
+export const extraWorkStatusEnum = pgEnum("extra_work_status", ["open", "completed"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -51,9 +53,11 @@ export const projects = pgTable("projects", {
   endDate: date("end_date"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   // A phase of a bigger project (its own address/status/dates) points back at
-  // the umbrella project via this column. Only one level deep: a project that
-  // is itself a phase (parentProjectId set) may not have phases of its own —
-  // enforced in lib/data/projects.ts, not at the schema level.
+  // the umbrella project via this column - "Etape". A project may itself have
+  // an Etape as its parent too, giving a fixed two-level subdivision (Project
+  // -> Etape -> Blok/Hustype/whatever the owner names it - it's just this same
+  // free-text `name`, one level deeper). A third level is refused - enforced
+  // in lib/data/projects.ts, not at the schema level.
   parentProjectId: integer("parent_project_id").references((): AnyPgColumn => projects.id),
 });
 
@@ -84,15 +88,47 @@ export const scheduleActivity = pgTable("schedule_activity", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// A separately tracked piece of work (e.g. "Flyt døråbning") that isn't part
+// of the normal Project -> Etape -> Blok production plan. projectId can point
+// at any level of that tree (a whole project, one Etape, or one Blok) - that
+// alone is what "attach to the relevant stage/block where appropriate" means
+// here, no separate stage/block column needed on the case itself.
+export const extraWorkCases = pgTable("extra_work_cases", {
+  id: serial("id").primaryKey(),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: extraWorkStatusEnum("status").notNull().default("open"),
+  createdBy: integer("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const timeEntries = pgTable("time_entries", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => users.id),
+  // For a normal entry, whichever project-tree level the work was logged
+  // against (a plain project, an Etape, or a Blok). For an extra-work entry,
+  // the same level the extra-work case itself targets - set server-side from
+  // extraWorkCaseId, never trusted from the caller, so a time entry can never
+  // reference a different project than its own extra-work case.
   projectId: integer("project_id").notNull().references(() => projects.id),
   type: timeEntryTypeEnum("type").notNull(),
   startedAt: timestamp("started_at").notNull(),
   endedAt: timestamp("ended_at"),
   activity: text("activity"),
   approvalStatus: timeEntryApprovalEnum("approval_status").notNull().default("pending"),
+  // NULL = normal production work. Set = this hour was logged against that
+  // extra-work case instead, and is therefore excluded from the future bonus
+  // calculation - see bonusEligible.
+  extraWorkCaseId: integer("extra_work_case_id").references(() => extraWorkCases.id),
+  // Stored, not derived, so the eventual bonus calculation has one simple
+  // reliable field to read - true for all pre-existing entries (extra work
+  // didn't exist as a concept before this column), false whenever
+  // extraWorkCaseId is set. The pairing is enforced together by a CHECK
+  // constraint added by hand in the migration (see drizzle/ - a raw
+  // sql`...` a `pgTable` third argument can express, but simpler to review
+  // as migration SQL directly since drizzle-kit won't regenerate it anyway).
+  bonusEligible: boolean("bonus_eligible").notNull().default(true),
 });
 
 export const timeEntryActivity = pgTable("time_entry_activity", {

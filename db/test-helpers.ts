@@ -31,7 +31,13 @@ export async function createTestUser(
 }
 
 export async function createTestProject(
-  overrides: Partial<{ name: string; address: string; status: "planned" | "active" | "completed"; endDate: string }> = {}
+  overrides: Partial<{
+    name: string;
+    address: string;
+    status: "planned" | "active" | "completed";
+    endDate: string;
+    parentProjectId: number;
+  }> = {}
 ) {
   const [project] = await db
     .insert(projects)
@@ -40,6 +46,7 @@ export async function createTestProject(
       address: overrides.address ?? "Test Address 1",
       status: overrides.status ?? "active",
       endDate: overrides.endDate,
+      parentProjectId: overrides.parentProjectId,
     })
     .returning();
   return project;

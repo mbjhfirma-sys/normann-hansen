@@ -1,0 +1,152 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { extraWorkCases, projects, projectAssignments } from "@/db/schema";
+import { getProjectDetail } from "./projects";
+import type { AppSession } from "./session";
+
+function requireOwner(session: AppSession) {
+  if (session.user.role !== "owner") {
+    throw new Error("Not authorized");
+  }
+}
+
+type ProjectNode = { id: number; parentProjectId: number | null };
+
+/**
+ * The whole project list in one round trip - this app's scale (a small
+ * carpentry firm's project list) makes an in-memory walk cheaper and far
+ * fewer network round trips than resolving tree relationships one row at a
+ * time (matches the same approach listSchedulableProjects already uses).
+ */
+async function getAllProjectNodes(): Promise<Map<number, ProjectNode>> {
+  const rows = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects);
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/**
+ * The top-level ancestor of any project-tree node. Depth is capped at
+ * Project -> Etape -> Blok (enforced in createProject), so this loop runs at
+ * most twice.
+ */
+function rootOf(projectId: number, byId: Map<number, ProjectNode>): number {
+  let current = byId.get(projectId);
+  let id = projectId;
+  while (current?.parentProjectId != null) {
+    id = current.parentProjectId;
+    current = byId.get(id);
+  }
+  return id;
+}
+
+/** Every id in the same project tree as `rootId`: the root, its Etaper, and their Bloks. */
+function treeIdsOf(rootId: number, byId: Map<number, ProjectNode>): number[] {
+  const ids = [rootId];
+  for (const node of byId.values()) {
+    if (node.parentProjectId === rootId) ids.push(node.id);
+  }
+  const etapeIds = new Set(ids.slice(1));
+  for (const node of byId.values()) {
+    if (node.parentProjectId != null && etapeIds.has(node.parentProjectId)) ids.push(node.id);
+  }
+  return ids;
+}
+
+/**
+ * Whether userId may log time against a case attached to caseProjectId - true
+ * when they're assigned anywhere in that case's project tree (its top-level
+ * project, one of its Etaper, or one of its Bloks), not only the exact node
+ * the case itself points at. A carpenter assigned to a Blok should still be
+ * able to log against an extra-work case the owner created on the umbrella
+ * project, for example.
+ */
+export async function canLogExtraWork(userId: number, caseProjectId: number): Promise<boolean> {
+  const byId = await getAllProjectNodes();
+  const treeIds = treeIdsOf(rootOf(caseProjectId, byId), byId);
+  const [assignment] = await db
+    .select({ id: projectAssignments.id })
+    .from(projectAssignments)
+    .where(and(eq(projectAssignments.userId, userId), inArray(projectAssignments.projectId, treeIds)))
+    .limit(1);
+  return !!assignment;
+}
+
+export async function getExtraWorkCaseById(caseId: number) {
+  const [row] = await db.select().from(extraWorkCases).where(eq(extraWorkCases.id, caseId)).limit(1);
+  return row ?? null;
+}
+
+export async function createExtraWorkCase(
+  session: AppSession,
+  data: { projectId: number; title: string; description?: string }
+) {
+  requireOwner(session);
+  if (!data.title.trim()) throw new Error("Titel er påkrævet");
+
+  const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, data.projectId)).limit(1);
+  if (!project) throw new Error("Projekt findes ikke");
+
+  const [created] = await db
+    .insert(extraWorkCases)
+    .values({
+      projectId: data.projectId,
+      title: data.title.trim(),
+      description: data.description?.trim() || undefined,
+      createdBy: session.user.id,
+    })
+    .returning();
+  return created;
+}
+
+/** Every extra-work case anywhere in projectId's tree (its own node, its Etaper, and their Bloks). */
+export async function listExtraWorkCasesForProject(session: AppSession, projectId: number) {
+  await getProjectDetail(session, projectId);
+  const byId = await getAllProjectNodes();
+  const treeIds = treeIdsOf(rootOf(projectId, byId), byId);
+  return db
+    .select({
+      id: extraWorkCases.id,
+      projectId: extraWorkCases.projectId,
+      projectName: projects.name,
+      title: extraWorkCases.title,
+      description: extraWorkCases.description,
+      status: extraWorkCases.status,
+      createdAt: extraWorkCases.createdAt,
+    })
+    .from(extraWorkCases)
+    .innerJoin(projects, eq(extraWorkCases.projectId, projects.id))
+    .where(inArray(extraWorkCases.projectId, treeIds));
+}
+
+/** Open extra-work cases the calling carpenter may log time against, across every project they're assigned to. */
+export async function listMyOpenExtraWorkCases(session: AppSession) {
+  const assignments = await db
+    .select({ projectId: projectAssignments.projectId })
+    .from(projectAssignments)
+    .where(eq(projectAssignments.userId, session.user.id));
+  if (assignments.length === 0) return [];
+
+  const byId = await getAllProjectNodes();
+  const treeIds = new Set<number>();
+  for (const a of assignments) {
+    for (const id of treeIdsOf(rootOf(a.projectId, byId), byId)) treeIds.add(id);
+  }
+
+  return db
+    .select({
+      id: extraWorkCases.id,
+      projectId: extraWorkCases.projectId,
+      projectName: projects.name,
+      title: extraWorkCases.title,
+      description: extraWorkCases.description,
+    })
+    .from(extraWorkCases)
+    .innerJoin(projects, eq(extraWorkCases.projectId, projects.id))
+    .where(and(inArray(extraWorkCases.projectId, [...treeIds]), eq(extraWorkCases.status, "open")));
+}
+
+export async function updateExtraWorkCaseStatus(session: AppSession, caseId: number, status: "open" | "completed") {
+  requireOwner(session);
+  const [updated] = await db.update(extraWorkCases).set({ status }).where(eq(extraWorkCases.id, caseId)).returning();
+  if (!updated) throw new Error("Ekstraopgave findes ikke");
+  return updated;
+}

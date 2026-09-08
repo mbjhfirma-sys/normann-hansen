@@ -6,22 +6,27 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { createProjectAction } from "@/app/(owner)/projekter/actions";
 
-export function NewProjectDialog({ parentProjectId }: { parentProjectId?: number } = {}) {
+export function NewProjectDialog({
+  parentProjectId,
+  label = "fase",
+}: { parentProjectId?: number; label?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
   const isPhase = parentProjectId != null;
+  const capitalizedLabel = label.charAt(0).toUpperCase() + label.slice(1);
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{isPhase ? "Tilføj fase" : "Nyt projekt"}</Button>
+      <Button onClick={() => setOpen(true)}>{isPhase ? `Tilføj ${label}` : "Nyt projekt"}</Button>
       {open && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
-            <h3 className="font-headline-md text-headline-md text-on-surface">{isPhase ? "Ny fase" : "Nyt projekt"}</h3>
+            <h3 className="font-headline-md text-headline-md text-on-surface">{isPhase ? `Ny ${label}` : "Nyt projekt"}</h3>
             {isPhase && (
               <p className="font-body-md text-body-md text-on-surface-variant">
-                En fase har sin egen adresse, status og team, men hører under dette projekt.
+                En {label} har sin egen status og team, men hører under dette projekt. Lad adressen stå tom for at
+                bruge samme adresse som projektet.
               </p>
             )}
             <form
@@ -33,7 +38,7 @@ export function NewProjectDialog({ parentProjectId }: { parentProjectId?: number
                 } else {
                   setError(null);
                   setOpen(false);
-                  showToast(isPhase ? "Fase oprettet" : "Projekt oprettet");
+                  showToast(isPhase ? `${capitalizedLabel} oprettet` : "Projekt oprettet");
                 }
               }}
             >
@@ -43,8 +48,10 @@ export function NewProjectDialog({ parentProjectId }: { parentProjectId?: number
                 <Input name="name" required />
               </div>
               <div>
-                <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Adresse</label>
-                <Input name="address" required />
+                <label className="block font-label-md text-label-md text-on-surface-variant mb-1">
+                  Adresse{isPhase && " (valgfri)"}
+                </label>
+                <Input name="address" required={!isPhase} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

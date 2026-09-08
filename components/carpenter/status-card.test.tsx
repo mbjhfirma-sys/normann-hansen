@@ -22,6 +22,7 @@ const defaultProps = {
   myProjects: [{ id: 1, name: "Nyt tag", address: "Strandvej 42" }],
   totalWorkMinutesToday: 0,
   activeSchedule: null,
+  openExtraWorkCases: [],
 };
 
 function renderCard(overrides: Partial<React.ComponentProps<typeof StatusCard>>) {
@@ -51,6 +52,30 @@ describe("StatusCard", () => {
     expect(clockInAction).toHaveBeenCalledWith(1);
   });
 
+  it("hides the extra-work toggle when there are no open cases, and offers it when there are", () => {
+    renderCard({ status: "not_started" });
+    expect(screen.queryByText("Har du en ekstraopgave i stedet?")).not.toBeInTheDocument();
+
+    renderCard({
+      status: "not_started",
+      openExtraWorkCases: [{ id: 9, title: "Flyt døråbning", projectName: "Nyt tag" }],
+    });
+    expect(screen.getByText("Har du en ekstraopgave i stedet?")).toBeInTheDocument();
+  });
+
+  it("switches to the case picker and calls clockInAction with the selected case id", () => {
+    renderCard({
+      status: "not_started",
+      openExtraWorkCases: [{ id: 9, title: "Flyt døråbning", projectName: "Nyt tag" }],
+    });
+
+    fireEvent.click(screen.getByText("Har du en ekstraopgave i stedet?"));
+    expect(screen.getByText("Flyt døråbning (Nyt tag)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Start arbejde" }));
+    expect(clockInAction).toHaveBeenCalledWith(0, 9);
+  });
+
   it("shows the same KLAR TIL AT STARTE shell for absent", () => {
     renderCard({ status: "absent" });
     expect(screen.getByText("KLAR TIL AT STARTE")).toBeInTheDocument();
@@ -70,7 +95,7 @@ describe("StatusCard", () => {
 
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt, extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
 
     expect(screen.getByText("ARBEJDSDAG I GANG")).toBeInTheDocument();
@@ -91,7 +116,7 @@ describe("StatusCard", () => {
 
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt, extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
     expect(screen.getByText("4:12")).toBeInTheDocument();
 
@@ -116,7 +141,7 @@ describe("StatusCard", () => {
 
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt, extraWorkCaseId: null, extraWorkCaseTitle: null },
       activeSchedule: { startTime: "07:00", endTime: "15:00" },
     });
 
@@ -126,7 +151,7 @@ describe("StatusCard", () => {
   it("omits the shift-percentage line when there is no schedule for today", () => {
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date(), extraWorkCaseId: null, extraWorkCaseTitle: null },
       activeSchedule: null,
     });
     expect(screen.queryByText(/af planlagt vagt/)).not.toBeInTheDocument();
@@ -135,7 +160,7 @@ describe("StatusCard", () => {
   it("calls startBreakAction when PAUSE is clicked in the working state", async () => {
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date(), extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
     fireEvent.click(screen.getByRole("button", { name: /PAUSE/ }));
     await waitFor(() => expect(startBreakAction).toHaveBeenCalled());
@@ -144,7 +169,7 @@ describe("StatusCard", () => {
   it("calls clockOutAction when STOP ARBEJDE is clicked in the working state", async () => {
     renderCard({
       status: "working",
-      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      openEntry: { id: 1, type: "work", projectId: 1, projectName: "Nyt tag", startedAt: new Date(), extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
     fireEvent.click(screen.getByRole("button", { name: /STOP ARBEJDE/ }));
     await waitFor(() => expect(clockOutAction).toHaveBeenCalled());
@@ -154,7 +179,7 @@ describe("StatusCard", () => {
     const startedAt = new Date("2026-09-07T09:00:00.000Z");
     renderCard({
       status: "on_break",
-      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt },
+      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt, extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
 
     expect(screen.getByText("PÅ PAUSE")).toBeInTheDocument();
@@ -164,7 +189,7 @@ describe("StatusCard", () => {
   it("calls endBreakAction when Genoptag arbejde is clicked in the on_break state", async () => {
     renderCard({
       status: "on_break",
-      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt: new Date(), extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
     fireEvent.click(screen.getByRole("button", { name: "Genoptag arbejde" }));
     await waitFor(() => expect(endBreakAction).toHaveBeenCalled());
@@ -173,7 +198,7 @@ describe("StatusCard", () => {
   it("calls clockOutAction when Afslut arbejdsdag is clicked in the on_break state", async () => {
     renderCard({
       status: "on_break",
-      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt: new Date() },
+      openEntry: { id: 2, type: "break", projectId: 1, projectName: "Nyt tag", startedAt: new Date(), extraWorkCaseId: null, extraWorkCaseTitle: null },
     });
     fireEvent.click(screen.getByRole("button", { name: "Afslut arbejdsdag" }));
     await waitFor(() => expect(clockOutAction).toHaveBeenCalled());

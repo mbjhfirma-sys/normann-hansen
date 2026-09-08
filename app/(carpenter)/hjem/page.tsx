@@ -6,6 +6,7 @@ import { getMyWeekHours } from "@/lib/data/users";
 import { getWeeklyHoursTarget } from "@/lib/data/settings";
 import { listTasks } from "@/lib/data/tasks";
 import { listProjectMaterialRequests } from "@/lib/data/materials";
+import { listMyOpenExtraWorkCases } from "@/lib/data/extra-work";
 import { getUnreadSummary, getBroadcastMessages, getDirectMessages, getOwnerContact } from "@/lib/data/messages";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { getMondayOf } from "@/lib/calendar-week";
@@ -23,16 +24,18 @@ export default async function CarpenterHomePage() {
   const today = copenhagenDateString(new Date());
   const weekStart = getMondayOf(new Date());
 
-  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, unread, forecast, ownerContact] = await Promise.all([
-    getMyStatus(session),
-    listMyProjects(session),
-    getMyWeekSchedule(session, weekStart),
-    getMyWeekHours(session, weekStart),
-    getWeeklyHoursTarget(session),
-    getUnreadSummary(session),
-    getCopenhagenWeekdayForecast(),
-    getOwnerContact(session),
-  ]);
+  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, unread, forecast, ownerContact, openExtraWorkCases] =
+    await Promise.all([
+      getMyStatus(session),
+      listMyProjects(session),
+      getMyWeekSchedule(session, weekStart),
+      getMyWeekHours(session, weekStart),
+      getWeeklyHoursTarget(session),
+      getUnreadSummary(session),
+      getCopenhagenWeekdayForecast(),
+      getOwnerContact(session),
+      listMyOpenExtraWorkCases(session),
+    ]);
 
   const [broadcastMessages, directMessages] = await Promise.all([
     getBroadcastMessages(session),
@@ -47,7 +50,7 @@ export default async function CarpenterHomePage() {
   // into if there is one, otherwise the earliest-starting project scheduled
   // for today (only genuinely ambiguous when neither applies, in which case
   // there's nothing to show and the card is omitted below).
-  const activeProjectId = resolveActiveProjectId(status.openEntry?.projectId, todaySchedule);
+  const activeProjectId = resolveActiveProjectId(status.openEntry, todaySchedule);
 
   let crew: { id: number; name: string }[] = [];
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
@@ -108,6 +111,7 @@ export default async function CarpenterHomePage() {
         myProjects={myProjects}
         totalWorkMinutesToday={status.totalWorkMinutesToday}
         activeSchedule={activeSchedule}
+        openExtraWorkCases={openExtraWorkCases}
       />
 
       <GlanceStats

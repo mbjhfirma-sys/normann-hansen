@@ -22,4 +22,9 @@ describe("parseCreateProjectInput", () => {
     const result = parseCreateProjectInput(formDataFrom({ name: "Nyt tag" }));
     expect(result.success).toBe(false);
   });
+
+  it("allows a missing address for a phase (it inherits the parent's)", () => {
+    const result = parseCreateProjectInput(formDataFrom({ name: "Etape 1", parentProjectId: "1" }));
+    expect(result.success).toBe(true);
+  });
 });

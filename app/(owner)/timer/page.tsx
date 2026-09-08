@@ -37,6 +37,8 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
       hours: (endedAt.getTime() - entry.startedAt.getTime()) / 3600000,
       activity: entry.activity,
       approvalStatus: entry.approvalStatus,
+      workType: entry.extraWorkCaseId != null ? ("extra" as const) : ("normal" as const),
+      extraWorkCaseTitle: entry.extraWorkCaseTitle,
     };
   });
 

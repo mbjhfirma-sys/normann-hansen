@@ -25,8 +25,9 @@ import {
   deleteAllAssignmentsForProject,
 } from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
+import { createExtraWorkCase } from "./extra-work";
 import { db } from "@/db";
-import { timeEntries, projectAssignments } from "@/db/schema";
+import { timeEntries, projectAssignments, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
 
 function ownerSession(id: number): AppSession {
@@ -279,6 +280,47 @@ describe("listWeekTimeEntriesForReview / createTimeEntry / updateTimeEntry / app
     expect(forThisEntry.every((a) => a.actorName === "Test Owner")).toBe(true);
   });
 
+  it("createTimeEntry/updateTimeEntry derive the project from an extraWorkCaseId and mark it non-bonus-eligible, ignoring a mismatched caller projectId", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const caseProject = await createTestProject({ name: "Case Project" });
+    cleanupProjects.push(caseProject.id);
+    const otherProject = await createTestProject({ name: "Other Project" });
+    cleanupProjects.push(otherProject.id);
+    const session = ownerSession(owner.id);
+
+    const workCase = await createExtraWorkCase(session, { projectId: caseProject.id, title: "Ekstra" });
+    try {
+      const created = await createTimeEntry(session, {
+        userId: carpenter.id,
+        projectId: otherProject.id,
+        date: "2026-09-07",
+        startTime: "07:00",
+        endTime: "15:00",
+        extraWorkCaseId: workCase.id,
+      });
+      expect(created.projectId).toBe(caseProject.id);
+      expect(created.extraWorkCaseId).toBe(workCase.id);
+      expect(created.bonusEligible).toBe(false);
+
+      const updated = await updateTimeEntry(session, created.id, {
+        date: "2026-09-07",
+        startTime: "07:00",
+        endTime: "15:00",
+        extraWorkCaseId: null,
+      });
+      expect(updated.extraWorkCaseId).toBeNull();
+      expect(updated.bonusEligible).toBe(true);
+      // Reclassifying back to normal work doesn't retroactively move the entry
+      // to a different project - it stays wherever it was logged.
+      expect(updated.projectId).toBe(caseProject.id);
+    } finally {
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
+
   it("rejects a carpenter session on all four functions", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
@@ -382,5 +424,87 @@ describe("clock in/out", () => {
     const session = carpenterSessionFor(carpenter.id);
 
     await expect(startBreak(session)).rejects.toThrow("No open work entry");
+  });
+
+  it("clocking in against an extra-work case derives the project from the case (ignoring a mismatched caller projectId), marks it non-bonus-eligible, and carries that through a break", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const caseProject = await createTestProject({ name: "Case Project" });
+    cleanupProjects.push(caseProject.id);
+    const otherProject = await createTestProject({ name: "Other Project" });
+    cleanupProjects.push(otherProject.id);
+    await db.insert(projectAssignments).values({ projectId: caseProject.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: caseProject.id, title: "Ekstra" });
+
+    try {
+      // Passing otherProject.id alongside the case is deliberately wrong input -
+      // the case's own project must win, never the caller-supplied one.
+      const work = await clockIn(session, otherProject.id, workCase.id);
+      expect(work.projectId).toBe(caseProject.id);
+      expect(work.extraWorkCaseId).toBe(workCase.id);
+      expect(work.bonusEligible).toBe(false);
+
+      const brk = await startBreak(session);
+      expect(brk.extraWorkCaseId).toBe(workCase.id);
+      expect(brk.bonusEligible).toBe(false);
+
+      const resumed = await endBreak(session);
+      expect(resumed.extraWorkCaseId).toBe(workCase.id);
+      expect(resumed.bonusEligible).toBe(false);
+      expect(resumed.projectId).toBe(caseProject.id);
+
+      const status = await getMyStatus(session);
+      expect(status.openEntry?.extraWorkCaseId).toBe(workCase.id);
+      expect(status.openEntry?.extraWorkCaseTitle).toBe("Ekstra");
+
+      await clockOut(session);
+    } finally {
+      // The work/break/resumed entries still reference workCase - clear
+      // those before the case itself, or the delete violates the FK.
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  }, 20000);
+
+  it("rejects clocking in against an extra-work case with no assignment anywhere in its project tree", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Ekstra" });
+    try {
+      await expect(clockIn(session, project.id, workCase.id)).rejects.toThrow("Not authorized");
+    } finally {
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
+
+  it("rejects clocking in against a closed extra-work case", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+
+    const [workCase] = await db
+      .insert(extraWorkCases)
+      .values({ projectId: project.id, title: "Ekstra", status: "completed", createdBy: owner.id })
+      .returning();
+    try {
+      await expect(clockIn(session, project.id, workCase.id)).rejects.toThrow("Ekstraopgaven er lukket");
+    } finally {
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
   });
 });

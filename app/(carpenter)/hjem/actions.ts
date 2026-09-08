@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/data/session";
 import { clockIn, startBreak, endBreak, clockOut } from "@/lib/data/time-entries";
 
-export async function clockInAction(projectId: number) {
+export async function clockInAction(projectId: number, extraWorkCaseId?: number) {
   const session = await requireSession();
-  await clockIn(session, projectId);
+  await clockIn(session, projectId, extraWorkCaseId);
   revalidatePath("/hjem");
 }
 

@@ -37,6 +37,8 @@ const defaultProps = {
       hours: 8,
       activity: "Tømrerarbejde",
       approvalStatus: "pending" as const,
+      workType: "normal" as const,
+      extraWorkCaseTitle: null,
     },
   ],
   activity: [],
@@ -113,6 +115,8 @@ describe("TimerReviewTable", () => {
         hours: 11,
         activity: null,
         approvalStatus: "pending" as const,
+        workType: "normal" as const,
+        extraWorkCaseTitle: null,
       },
     ];
     renderTable({ entries });
@@ -121,6 +125,51 @@ describe("TimerReviewTable", () => {
     fireEvent.click(screen.getByText(/Over 8t/));
     expect(screen.getByText("Overtime Person")).toBeInTheDocument();
     expect(screen.queryByText("Anders Jensen")).not.toBeInTheDocument();
+  });
+
+  it("shows an Ekstra badge and offers a type filter that isolates extra-work entries", () => {
+    const entries = [
+      ...defaultProps.entries,
+      {
+        id: 3,
+        userId: 1,
+        userName: "Anders Jensen",
+        userAvatarUrl: null,
+        projectId: 1,
+        projectName: "Villa Skovvej",
+        date: "2026-08-31",
+        dayLabel: "Man, 31. Aug",
+        startTime: "07:00",
+        endTime: "09:00",
+        hours: 2,
+        activity: null,
+        approvalStatus: "pending" as const,
+        workType: "extra" as const,
+        extraWorkCaseTitle: "Flyt døråbning",
+      },
+    ];
+    renderTable({ entries });
+    expect(screen.getAllByText("Ekstra")).toHaveLength(1);
+
+    fireEvent.click(screen.getByText(/Ekstraopgaver \(1\)/));
+    const rows = screen.getAllByRole("row").slice(1); // drop the header row
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText("Ekstra")).toBeInTheDocument();
+  });
+
+  it("indents Etape/Blok entries in the project filter dropdown", () => {
+    renderTable({
+      projects: [
+        { id: 1, name: "Villa Skovvej" },
+        { id: 2, name: "Etape A", parentProjectId: 1 },
+        { id: 3, name: "Hus 1", parentProjectId: 2 },
+      ],
+    });
+    const options = screen.getAllByRole("option");
+    const etapeOption = options.find((o) => o.textContent?.includes("Etape A"))!;
+    const blokOption = options.find((o) => o.textContent?.includes("Hus 1"))!;
+    expect(etapeOption.textContent).toMatch(/^\s+Etape A/);
+    expect(blokOption.textContent).toMatch(/^\s{2,}Hus 1/);
   });
 
   it("renders the approval log rail with real activity items", () => {

@@ -13,6 +13,8 @@ interface OpenEntry {
   projectId: number;
   projectName: string;
   startedAt: Date;
+  extraWorkCaseId: number | null;
+  extraWorkCaseTitle: string | null;
 }
 
 interface ProjectOption {
@@ -26,6 +28,12 @@ interface ProjectWithAddress {
   address: string;
 }
 
+interface ExtraWorkCaseOption {
+  id: number;
+  title: string;
+  projectName: string;
+}
+
 interface StatusCardProps {
   status: TeamMemberStatus;
   openEntry: OpenEntry | null;
@@ -34,6 +42,8 @@ interface StatusCardProps {
   totalWorkMinutesToday: number;
   /** Today's scheduled shift for the open entry's project, when one exists. */
   activeSchedule: { startTime: string; endTime: string } | null;
+  /** Open extra-work cases the carpenter may clock in against instead of a normal project. */
+  openExtraWorkCases: ExtraWorkCaseOption[];
 }
 
 function formatHours(minutes: number): string {
@@ -77,12 +87,17 @@ export function StatusCard({
   myProjects,
   totalWorkMinutesToday,
   activeSchedule,
+  openExtraWorkCases,
 }: StatusCardProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
   const projectChoices = scheduledProjects.length > 0 ? scheduledProjects : myProjects;
   const [selectedProjectId, setSelectedProjectId] = useState(projectChoices[0]?.id ?? 0);
+  // "Normal work" is the default so the common path never grows an extra tap
+  // - switching to "extra" is an opt-in for the less common case.
+  const [mode, setMode] = useState<"normal" | "extra">("normal");
+  const [selectedCaseId, setSelectedCaseId] = useState(openExtraWorkCases[0]?.id ?? 0);
   // Starts null (not `new Date()`) so the server render and the first client
   // render before hydration produce the same "00:00:00" - seeding this from
   // the current time here diverges from the server's render instant by
@@ -128,7 +143,9 @@ export function StatusCard({
   }
 
   const openEntryProject = openEntry ? myProjects.find((p) => p.id === openEntry.projectId) : undefined;
-  const locationLabel = openEntryProject?.address ?? openEntry?.projectName ?? "";
+  const locationLabel = openEntry?.extraWorkCaseTitle
+    ? `Ekstraopgave: ${openEntry.extraWorkCaseTitle}`
+    : (openEntryProject?.address ?? openEntry?.projectName ?? "");
 
   if (status === "working" && openEntry) {
     const elapsedMs = now ? now.getTime() - new Date(openEntry.startedAt).getTime() : 0;
@@ -263,28 +280,61 @@ export function StatusCard({
       <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider mb-4">
         KLAR TIL AT STARTE
       </h2>
-      {projectChoices.length === 0 ? (
+      {projectChoices.length === 0 && mode === "normal" ? (
         <p className="font-body-md text-body-md text-on-surface-variant">Du er ikke tilknyttet noget projekt endnu.</p>
       ) : (
         <div className="flex flex-col gap-4">
-          <div>
-            <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Projekt</label>
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(Number(e.target.value))}
-              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+          {mode === "normal" ? (
+            <div>
+              <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Projekt</label>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(Number(e.target.value))}
+                className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+              >
+                {projectChoices.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div>
+              <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Ekstraopgave</label>
+              <select
+                value={selectedCaseId}
+                onChange={(e) => setSelectedCaseId(Number(e.target.value))}
+                className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+              >
+                {openExtraWorkCases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.projectName})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {openExtraWorkCases.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMode(mode === "normal" ? "extra" : "normal")}
+              className="font-label-md text-label-md text-primary text-left hover:underline"
             >
-              {projectChoices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              {mode === "normal" ? "Har du en ekstraopgave i stedet?" : "Nej, det er almindeligt arbejde"}
+            </button>
+          )}
+
           <button
             type="button"
-            disabled={isPending}
-            onClick={() => run(() => clockInAction(selectedProjectId))}
+            disabled={isPending || (mode === "normal" ? projectChoices.length === 0 : openExtraWorkCases.length === 0)}
+            onClick={() =>
+              // projectId is ignored server-side when an extraWorkCaseId is
+              // given (clockIn always derives it from the case itself) - 0 is
+              // just a clear placeholder, never actually used.
+              run(() => (mode === "normal" ? clockInAction(selectedProjectId) : clockInAction(0, selectedCaseId)))
+            }
             className={`w-full ${PRIMARY_BUTTON}`}
           >
             Start arbejde

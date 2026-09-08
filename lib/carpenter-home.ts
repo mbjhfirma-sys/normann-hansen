@@ -14,10 +14,19 @@
  * ever clocked into one of them at a time. If they picked and clocked into
  * the later-starting project B, `openEntry.projectId` is B and must win over
  * `todaySchedule[0]`, which would still be A.
+ *
+ * An extra-work entry is excluded from this precedence: its `projectId` is
+ * whichever tree node the extra-work case itself targets (set server-side in
+ * clockIn), which is not necessarily a node the carpenter is directly
+ * assigned to - getProjectAssignees/listTasks/listProjectMaterialRequests
+ * would then throw "Not authorized" for it. Extra work also isn't part of
+ * the scheduled production plan the "Dagens Arbejde" card is about, so it
+ * falls back to today's actual schedule instead.
  */
 export function resolveActiveProjectId(
-  openEntryProjectId: number | null | undefined,
+  openEntry: { projectId: number; extraWorkCaseId: number | null } | null | undefined,
   todaySchedule: { projectId: number }[]
 ): number | null {
-  return openEntryProjectId ?? todaySchedule[0]?.projectId ?? null;
+  if (openEntry && openEntry.extraWorkCaseId == null) return openEntry.projectId;
+  return todaySchedule[0]?.projectId ?? null;
 }

@@ -11,18 +11,22 @@ import {
   deleteAllDocumentsForProject,
   deleteAllNotesForProject,
 } from "@/db/test-helpers";
-import { projects, projectAssignments, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes } from "@/db/schema";
+import { projects, projectAssignments, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes, extraWorkCases } from "@/db/schema";
 import { db } from "@/db";
 import {
   listProjects,
   createProject,
   getProjectAssignees,
+  getProjectDepth,
+  getProjectPhaseSummaries,
+  getBlokHoursSummaries,
   listMyProjects,
   getProjectsOverview,
   getProjectActivity,
   updateProjectStatus,
   deleteProject,
 } from "./projects";
+import { createExtraWorkCase } from "./extra-work";
 import type { AppSession } from "./session";
 
 const cleanupUsers: number[] = [];
@@ -81,6 +85,127 @@ describe("createProject", () => {
     await expect(
       createProject(sessionFor(carpenter), { name: "New Roof", address: "Testvej 1, 1000 Test" })
     ).rejects.toThrow("Not authorized");
+  });
+
+  it("allows exactly two levels (Etape under a project, Blok under an Etape) and inherits the address when none is given", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject({ address: "Hovedgade 1" });
+    cleanupProjects.push(top.id);
+
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    expect(etape.address).toBe("Hovedgade 1");
+
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id, address: "Hovedgade 1B" });
+    expect(blok.address).toBe("Hovedgade 1B");
+
+    // Deepest first: a parent can't be deleted while a child still points at
+    // it via parentProjectId, and cleanupProjects' afterEach runs in
+    // parallel, so these two must not go through it.
+    await deleteTestProject(blok.id);
+    await deleteTestProject(etape.id);
+  });
+
+  it("refuses a third level (a project under a Blok)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id });
+
+    try {
+      await expect(
+        createProject(sessionFor(owner), { name: "Too Deep", parentProjectId: blok.id })
+      ).rejects.toThrow("Kan ikke oprette endnu et niveau under en blok");
+    } finally {
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("rejects a top-level project with no address", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    await expect(createProject(sessionFor(owner), { name: "No Address" })).rejects.toThrow("Adresse er påkrævet");
+  });
+});
+
+describe("getProjectDepth", () => {
+  it("reports 0 for a top-level project, 1 for an Etape, 2 for a Blok", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id });
+
+    try {
+      expect(await getProjectDepth(sessionFor(owner), top.id)).toBe(0);
+      expect(await getProjectDepth(sessionFor(owner), etape.id)).toBe(1);
+      expect(await getProjectDepth(sessionFor(owner), blok.id)).toBe(2);
+    } finally {
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+});
+
+describe("getProjectPhaseSummaries / getBlokHoursSummaries", () => {
+  it("rolls a Blok's hours up into its Etape, split by production vs extra-work", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id });
+    const workCase = await createExtraWorkCase(sessionFor(owner), { projectId: blok.id, title: "Ekstra" });
+
+    const [production] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: blok.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T11:00:00Z"),
+        bonusEligible: true,
+      })
+      .returning();
+    const [extra] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: blok.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T11:00:00Z"),
+        endedAt: new Date("2026-09-08T12:00:00Z"),
+        extraWorkCaseId: workCase.id,
+        bonusEligible: false,
+      })
+      .returning();
+
+    try {
+      const phases = await getProjectPhaseSummaries(sessionFor(owner), top.id);
+      const etapeRow = phases.find((p) => p.id === etape.id)!;
+      expect(etapeRow.productionMinutes).toBe(240);
+      expect(etapeRow.extraMinutes).toBe(60);
+      expect(etapeRow.totalMinutes).toBe(300);
+
+      const bloks = await getBlokHoursSummaries(sessionFor(owner), etape.id);
+      const blokRow = bloks.find((b) => b.id === blok.id)!;
+      expect(blokRow.productionMinutes).toBe(240);
+      expect(blokRow.extraMinutes).toBe(60);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, production.id));
+      await db.delete(timeEntries).where(eq(timeEntries.id, extra.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
   });
 });
 
@@ -150,6 +275,39 @@ describe("getProjectsOverview", () => {
     cleanupUsers.push(carpenter.id);
 
     await expect(getProjectsOverview(sessionFor(carpenter), "2026-09-07")).rejects.toThrow("Not authorized");
+  });
+
+  it("rolls a Blok's hours all the way up into its top-level project's total (not just its direct Etape)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject({ name: "Deep Project" });
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id });
+
+    const weekStart = "2026-09-07";
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: blok.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T09:00:00Z"),
+      })
+      .returning();
+
+    try {
+      const rows = await getProjectsOverview(sessionFor(owner), weekStart);
+      const topRow = rows.find((r) => r.id === top.id)!;
+      expect(topRow.weekMinutes).toBe(120);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
   });
 });
 

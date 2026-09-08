@@ -22,7 +22,9 @@ interface Carpenter {
 interface Project {
   id: number;
   name: string;
+  parentProjectId?: number | null;
 }
+type WorkType = "normal" | "extra";
 interface TimeEntryRow {
   id: number;
   userId: number;
@@ -37,6 +39,8 @@ interface TimeEntryRow {
   hours: number;
   activity: string | null;
   approvalStatus: ApprovalStatus;
+  workType: WorkType;
+  extraWorkCaseTitle: string | null;
 }
 
 const PAGE_SIZE = 10;
@@ -47,12 +51,13 @@ function escapeCsvField(value: string): string {
 }
 
 function toCsv(rows: TimeEntryRow[]): string {
-  const header = ["Medarbejder", "Dato", "Projekt", "Aktivitet", "Timer", "Status"];
+  const header = ["Medarbejder", "Dato", "Projekt", "Type", "Aktivitet", "Timer", "Status"];
   const lines = rows.map((r) =>
     [
       r.userName,
       r.date,
       r.projectName,
+      r.workType === "extra" ? `Ekstraopgave${r.extraWorkCaseTitle ? ` (${r.extraWorkCaseTitle})` : ""}` : "Normalt arbejde",
       r.activity ?? "",
       r.hours.toFixed(1),
       r.approvalStatus === "approved" ? "Godkendt" : "Afventer",
@@ -103,6 +108,7 @@ export function TimerReviewTable({
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState<number | "all">("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
+  const [typeFilter, setTypeFilter] = useState<WorkType | "all">("all");
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
@@ -112,6 +118,24 @@ export function TimerReviewTable({
   const pendingCount = entries.filter((e) => e.approvalStatus === "pending").length;
   const approvedCount = entries.filter((e) => e.approvalStatus === "approved").length;
   const overtimeCount = entries.filter((e) => e.hours > OVERTIME_THRESHOLD_HOURS).length;
+  const extraCount = entries.filter((e) => e.workType === "extra").length;
+
+  // Projects at depth 1 (Etape) or 2 (Blok) are indented in the dropdown so
+  // the list reads as a hierarchy - Stage/Block filtering is just picking
+  // that specific tree node, no separate UI needed.
+  const projectDepth = useMemo(() => {
+    const byId = new Map(projects.map((p) => [p.id, p]));
+    const depthOf = (id: number): number => {
+      let depth = 0;
+      let current = byId.get(id);
+      while (current?.parentProjectId != null) {
+        depth++;
+        current = byId.get(current.parentProjectId);
+      }
+      return depth;
+    };
+    return new Map(projects.map((p) => [p.id, depthOf(p.id)]));
+  }, [projects]);
 
   const filtered = useMemo(() => {
     return entries.filter((e) => {
@@ -123,9 +147,10 @@ export function TimerReviewTable({
           : statusFilter === "overtime"
             ? e.hours > OVERTIME_THRESHOLD_HOURS
             : e.approvalStatus === statusFilter;
-      return matchesSearch && matchesProject && matchesStatus;
+      const matchesType = typeFilter === "all" || e.workType === typeFilter;
+      return matchesSearch && matchesProject && matchesStatus && matchesType;
     });
-  }, [entries, search, projectFilter, statusFilter]);
+  }, [entries, search, projectFilter, statusFilter, typeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -215,6 +240,7 @@ export function TimerReviewTable({
             <option value="all">Alle Projekter</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
+                {"  ".repeat(projectDepth.get(p.id) ?? 0)}
                 {p.name}
               </option>
             ))}
@@ -263,6 +289,19 @@ export function TimerReviewTable({
               }
             >
               ⚠ Over {OVERTIME_THRESHOLD_HOURS}t ({overtimeCount})
+            </button>
+          )}
+          {extraCount > 0 && (
+            <button
+              type="button"
+              onClick={() => updateFilter(setTypeFilter)(typeFilter === "extra" ? "all" : "extra")}
+              className={
+                typeFilter === "extra"
+                  ? "px-3.5 py-1.5 rounded-full bg-tertiary text-on-tertiary font-label-md text-label-md font-semibold"
+                  : "px-3.5 py-1.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label-md text-label-md font-semibold"
+              }
+            >
+              Ekstraopgaver ({extraCount})
             </button>
           )}
         </div>
@@ -345,7 +384,19 @@ export function TimerReviewTable({
                           </div>
                         </td>
                         <td className="p-4 text-on-surface-variant">{entry.dayLabel}</td>
-                        <td className="p-4">{entry.projectName}</td>
+                        <td className="p-4">
+                          <div className="flex items-center gap-2">
+                            <span>{entry.projectName}</span>
+                            {entry.workType === "extra" && (
+                              <span
+                                className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-tertiary-container text-on-tertiary-container whitespace-nowrap"
+                                title={entry.extraWorkCaseTitle ?? undefined}
+                              >
+                                Ekstra
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="p-4 text-on-surface-variant">
                           {entry.startTime}–{entry.endTime}
                         </td>

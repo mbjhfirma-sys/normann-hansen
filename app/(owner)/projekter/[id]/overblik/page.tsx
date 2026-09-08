@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
-import { getProjectDetail, getProjectAssignees, getProjectPhases, getProjectActivity, type ProjectActivityItem } from "@/lib/data/projects";
+import {
+  getProjectDetail,
+  getProjectAssignees,
+  getProjectDepth,
+  getProjectPhaseSummaries,
+  getProjectActivity,
+  type ProjectActivityItem,
+} from "@/lib/data/projects";
 import { listTasks } from "@/lib/data/tasks";
 import { getTodayTeamStatus } from "@/lib/data/time-entries";
+import { listExtraWorkCasesForProject } from "@/lib/data/extra-work";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { copenhagenDateString, formatRelativeCopenhagen } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
 import { StatCard } from "@/components/projects/stat-card";
+import { ExtraWorkCasesPanel } from "@/components/projects/extra-work-cases-panel";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -40,20 +49,30 @@ function activityIcon(kind: ProjectActivityItem["kind"]): string {
   return "flag";
 }
 
+function formatHours(minutes: number): string {
+  return (minutes / 60).toFixed(1).replace(".", ",");
+}
+
 export default async function ProjectOverviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const projectId = Number(id);
   const session = await requireOwnerSession();
 
-  const [project, assignees, tasks, teamStatus, activity, forecast] = await Promise.all([
+  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
     getTodayTeamStatus(session),
     getProjectActivity(session, projectId),
     getCopenhagenWeekdayForecast(),
+    getProjectDepth(session, projectId),
+    listExtraWorkCasesForProject(session, projectId),
   ]);
-  const phases = project.parentProjectId == null ? await getProjectPhases(session, projectId) : [];
+  // A Blok (depth 2) is a leaf - it can't have its own children, so there's
+  // nothing to list and no "Tilføj ..." button to offer.
+  const phases = depth < 2 ? await getProjectPhaseSummaries(session, projectId) : [];
+  const phaseLabel = depth === 0 ? "fase" : "blok";
+  const phaseSectionLabel = depth === 0 ? "Faser" : "Blokke";
 
   const completedCount = tasks.filter((t) => t.status === "completed").length;
   const progress = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
@@ -137,18 +156,20 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
             </div>
           )}
 
-          {project.parentProjectId == null && (
+          {depth < 2 && (
             <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">
-                  Faser {phases.length > 0 ? `(${phases.length})` : ""}
+                  {phaseSectionLabel} {phases.length > 0 ? `(${phases.length})` : ""}
                 </h4>
-                <NewProjectDialog parentProjectId={project.id} />
+                <NewProjectDialog parentProjectId={project.id} label={phaseLabel} />
               </div>
               {phases.length === 0 ? (
                 <div className="border border-dashed border-outline-variant rounded-lg p-6 text-center">
                   <p className="font-body-md text-body-md text-on-surface-variant max-w-md mx-auto">
-                    Dette projekt har endnu ingen faser. Tilføj en fase, hvis arbejdet foregår på flere adresser under samme projekt.
+                    {depth === 0
+                      ? "Dette projekt har endnu ingen faser. Tilføj en fase, hvis arbejdet foregår på flere adresser under samme projekt."
+                      : "Denne fase har endnu ingen blokke. Tilføj en, hvis arbejdet er opdelt i flere huse/blokke under denne fase."}
                   </p>
                 </div>
               ) : (
@@ -157,19 +178,31 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
                     <Link
                       key={phase.id}
                       href={`/projekter/${phase.id}`}
-                      className="flex items-center justify-between p-4 hover:bg-surface-container transition-colors"
+                      className="flex items-center justify-between gap-3 p-4 hover:bg-surface-container transition-colors"
                     >
-                      <div>
-                        <p className="font-body-md text-body-md text-on-surface font-semibold">{phase.name}</p>
-                        <p className="font-label-md text-label-md text-on-surface-variant">{phase.address}</p>
+                      <div className="min-w-0">
+                        <p className="font-body-md text-body-md text-on-surface font-semibold truncate">{phase.name}</p>
+                        <p className="font-label-md text-label-md text-on-surface-variant truncate">{phase.address}</p>
                       </div>
-                      <Badge variant={phase.status === "active" ? "primary" : "neutral"}>{STATUS_LABELS[phase.status]}</Badge>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right">
+                          <p className="font-body-md text-body-md text-on-surface">{formatHours(phase.totalMinutes)}t</p>
+                          {phase.extraMinutes > 0 && (
+                            <p className="font-label-md text-label-md text-on-surface-variant">
+                              heraf {formatHours(phase.extraMinutes)}t ekstra
+                            </p>
+                          )}
+                        </div>
+                        <Badge variant={phase.status === "active" ? "primary" : "neutral"}>{STATUS_LABELS[phase.status]}</Badge>
+                      </div>
                     </Link>
                   ))}
                 </div>
               )}
             </div>
           )}
+
+          <ExtraWorkCasesPanel projectId={project.id} cases={extraWorkCases} />
         </div>
 
         <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">

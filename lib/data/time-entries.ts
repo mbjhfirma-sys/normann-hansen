@@ -1,8 +1,9 @@
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { timeEntries, timeEntryActivity, projectAssignments, projects, users, scheduleEntries } from "@/db/schema";
+import { timeEntries, timeEntryActivity, projectAssignments, projects, users, scheduleEntries, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
+import { canLogExtraWork, getExtraWorkCaseById } from "./extra-work";
 import {
   copenhagenMinutesSinceMidnight,
   copenhagenDateString,
@@ -224,17 +225,37 @@ function logTimeEntryActivity(
   });
 }
 
+/**
+ * Resolves an owner-supplied extraWorkCaseId into the classification fields a
+ * time entry actually stores. The case's own projectId always wins over
+ * whatever projectId the caller passed - this is what stops a manual entry
+ * from pairing workType=normal semantics with an extra-work case's number, or
+ * attaching a case from one project's tree to a time entry on another.
+ */
+async function resolveExtraWork(extraWorkCaseId: number | null | undefined) {
+  if (extraWorkCaseId == null) {
+    return { extraWorkCaseId: null as number | null, bonusEligible: true };
+  }
+  const workCase = await getExtraWorkCaseById(extraWorkCaseId);
+  if (!workCase) throw new Error("Ekstraopgave findes ikke");
+  return { projectId: workCase.projectId, extraWorkCaseId: workCase.id, bonusEligible: false };
+}
+
 export async function updateTimeEntry(
   session: AppSession,
   entryId: number,
-  changes: { date: string; startTime: string; endTime: string; activity?: string }
+  changes: { date: string; startTime: string; endTime: string; activity?: string; extraWorkCaseId?: number | null }
 ) {
   requireOwner(session);
   const startedAt = copenhagenDateTimeToUTC(changes.date, changes.startTime);
   const endedAt = copenhagenDateTimeToUTC(changes.date, changes.endTime);
+
+  const classification =
+    changes.extraWorkCaseId !== undefined ? await resolveExtraWork(changes.extraWorkCaseId) : {};
+
   const [entry] = await db
     .update(timeEntries)
-    .set({ startedAt, endedAt, activity: changes.activity })
+    .set({ startedAt, endedAt, activity: changes.activity, ...classification })
     .where(eq(timeEntries.id, entryId))
     .returning();
   if (!entry) throw new Error("Time entry not found");
@@ -244,14 +265,26 @@ export async function updateTimeEntry(
 
 export async function createTimeEntry(
   session: AppSession,
-  data: { userId: number; projectId: number; date: string; startTime: string; endTime: string; activity?: string }
+  data: {
+    userId: number;
+    projectId: number;
+    date: string;
+    startTime: string;
+    endTime: string;
+    activity?: string;
+    extraWorkCaseId?: number;
+  }
 ) {
   requireOwner(session);
+  const { projectId, extraWorkCaseId, bonusEligible } = {
+    projectId: data.projectId,
+    ...(await resolveExtraWork(data.extraWorkCaseId)),
+  };
   const startedAt = copenhagenDateTimeToUTC(data.date, data.startTime);
   const endedAt = copenhagenDateTimeToUTC(data.date, data.endTime);
   const [entry] = await db
     .insert(timeEntries)
-    .values({ userId: data.userId, projectId: data.projectId, type: "work", startedAt, endedAt, activity: data.activity })
+    .values({ userId: data.userId, projectId, type: "work", startedAt, endedAt, activity: data.activity, extraWorkCaseId, bonusEligible })
     .returning();
   await logTimeEntryActivity(session, "created", entry);
   return entry;
@@ -276,14 +309,18 @@ export async function listWeekTimeEntriesForReview(session: AppSession, weekStar
       userAvatarUrl: users.avatarUrl,
       projectId: timeEntries.projectId,
       projectName: projects.name,
+      parentProjectId: projects.parentProjectId,
       startedAt: timeEntries.startedAt,
       endedAt: timeEntries.endedAt,
       activity: timeEntries.activity,
       approvalStatus: timeEntries.approvalStatus,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
     })
     .from(timeEntries)
     .innerJoin(users, eq(timeEntries.userId, users.id))
     .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
     .where(
       and(
         eq(timeEntries.type, "work"),
@@ -351,9 +388,12 @@ export async function getMyStatus(session: AppSession) {
       endedAt: timeEntries.endedAt,
       projectId: timeEntries.projectId,
       projectName: projects.name,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
     })
     .from(timeEntries)
     .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
     .where(
       and(eq(timeEntries.userId, session.user.id), gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd))
     );
@@ -373,6 +413,8 @@ export async function getMyStatus(session: AppSession) {
           projectId: openEntry.projectId,
           projectName: openEntry.projectName,
           startedAt: openEntry.startedAt,
+          extraWorkCaseId: openEntry.extraWorkCaseId,
+          extraWorkCaseTitle: openEntry.extraWorkCaseTitle,
         }
       : null,
     // Dedupe by project: a carpenter with two shifts on the same project today
@@ -391,20 +433,49 @@ async function getOpenEntry(userId: number) {
   return entry ?? null;
 }
 
-export async function clockIn(session: AppSession, projectId: number) {
-  const [assignment] = await db
-    .select()
-    .from(projectAssignments)
-    .where(and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, session.user.id)))
-    .limit(1);
-  if (!assignment) throw new Error("Not authorized");
-
+/**
+ * extraWorkCaseId, when given, always wins over projectId for what gets
+ * stored: the case's own project is looked up server-side and the caller's
+ * projectId is ignored, so a client can never pair a case with a mismatched
+ * project. Normal work (no case) still requires a project_assignments row on
+ * projectId exactly, unchanged from before this feature existed.
+ */
+export async function clockIn(session: AppSession, projectId: number, extraWorkCaseId?: number) {
   const open = await getOpenEntry(session.user.id);
   if (open) throw new Error("Already clocked in");
 
+  let resolvedProjectId = projectId;
+  let resolvedExtraWorkCaseId: number | null = null;
+  let bonusEligible = true;
+
+  if (extraWorkCaseId != null) {
+    const workCase = await getExtraWorkCaseById(extraWorkCaseId);
+    if (!workCase) throw new Error("Ekstraopgave findes ikke");
+    if (workCase.status !== "open") throw new Error("Ekstraopgaven er lukket");
+    const allowed = await canLogExtraWork(session.user.id, workCase.projectId);
+    if (!allowed) throw new Error("Not authorized");
+    resolvedProjectId = workCase.projectId;
+    resolvedExtraWorkCaseId = workCase.id;
+    bonusEligible = false;
+  } else {
+    const [assignment] = await db
+      .select()
+      .from(projectAssignments)
+      .where(and(eq(projectAssignments.projectId, resolvedProjectId), eq(projectAssignments.userId, session.user.id)))
+      .limit(1);
+    if (!assignment) throw new Error("Not authorized");
+  }
+
   const [entry] = await db
     .insert(timeEntries)
-    .values({ userId: session.user.id, projectId, type: "work", startedAt: new Date() })
+    .values({
+      userId: session.user.id,
+      projectId: resolvedProjectId,
+      type: "work",
+      startedAt: new Date(),
+      extraWorkCaseId: resolvedExtraWorkCaseId,
+      bonusEligible,
+    })
     .returning();
   return entry;
 }
@@ -417,7 +488,14 @@ export async function startBreak(session: AppSession) {
   await db.update(timeEntries).set({ endedAt: now }).where(eq(timeEntries.id, open.id));
   const [entry] = await db
     .insert(timeEntries)
-    .values({ userId: session.user.id, projectId: open.projectId, type: "break", startedAt: now })
+    .values({
+      userId: session.user.id,
+      projectId: open.projectId,
+      type: "break",
+      startedAt: now,
+      extraWorkCaseId: open.extraWorkCaseId,
+      bonusEligible: open.bonusEligible,
+    })
     .returning();
   return entry;
 }
@@ -430,7 +508,14 @@ export async function endBreak(session: AppSession) {
   await db.update(timeEntries).set({ endedAt: now }).where(eq(timeEntries.id, open.id));
   const [entry] = await db
     .insert(timeEntries)
-    .values({ userId: session.user.id, projectId: open.projectId, type: "work", startedAt: now })
+    .values({
+      userId: session.user.id,
+      projectId: open.projectId,
+      type: "work",
+      startedAt: now,
+      extraWorkCaseId: open.extraWorkCaseId,
+      bonusEligible: open.bonusEligible,
+    })
     .returning();
   return entry;
 }
