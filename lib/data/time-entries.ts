@@ -60,6 +60,72 @@ export function deriveDailyLogStatus(now: Date, scheduledStart: string | null, h
   return "not_started";
 }
 
+export type DaySavedEntry = { projectId: number | null; extraWorkCaseId: number | null; name: string; hours: number };
+export type ScheduledDayProject = { id: number; name: string; startTime: string; endTime: string };
+
+export async function getMyDayStatus(session: AppSession, date?: string) {
+  const targetDate = date ?? copenhagenDateString(new Date());
+  const now = new Date();
+
+  const todaySchedule = await db
+    .select({
+      startTime: scheduleEntries.startTime,
+      endTime: scheduleEntries.endTime,
+      projectId: scheduleEntries.projectId,
+      projectName: projects.name,
+    })
+    .from(scheduleEntries)
+    .innerJoin(projects, eq(scheduleEntries.projectId, projects.id))
+    .where(and(eq(scheduleEntries.userId, session.user.id), eq(scheduleEntries.date, targetDate)));
+
+  const earliestStart = todaySchedule.length > 0 ? [...todaySchedule.map((s) => s.startTime)].sort()[0] : null;
+
+  const dayStart = copenhagenDateTimeToUTC(targetDate, "00:00");
+  const dayEnd = copenhagenDateTimeToUTC(targetDate, "23:59");
+  const rows = await db
+    .select({
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      projectId: timeEntries.projectId,
+      projectName: projects.name,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
+      approvalStatus: timeEntries.approvalStatus,
+    })
+    .from(timeEntries)
+    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
+    .where(
+      and(
+        eq(timeEntries.userId, session.user.id),
+        eq(timeEntries.type, "work"),
+        isNotNull(timeEntries.endedAt),
+        gte(timeEntries.startedAt, dayStart),
+        lte(timeEntries.startedAt, dayEnd)
+      )
+    );
+
+  const hasLoggedToday = rows.length > 0;
+  const status = deriveDailyLogStatus(now, earliestStart, hasLoggedToday);
+  const locked = rows.some((r) => r.approvalStatus === "approved");
+
+  const entries: DaySavedEntry[] = rows.map((r) => ({
+    projectId: r.extraWorkCaseId != null ? null : r.projectId,
+    extraWorkCaseId: r.extraWorkCaseId,
+    name: r.extraWorkCaseId != null ? (r.extraWorkCaseTitle ?? "") : r.projectName,
+    hours: (r.endedAt!.getTime() - r.startedAt.getTime()) / 3600000,
+  }));
+  const totalMinutesToday = entries.reduce((sum, e) => sum + e.hours * 60, 0);
+
+  const scheduledProjects: ScheduledDayProject[] = [
+    ...new Map(
+      todaySchedule.map((s) => [s.projectId, { id: s.projectId, name: s.projectName, startTime: s.startTime, endTime: s.endTime }])
+    ).values(),
+  ];
+
+  return { status, date: targetDate, entries, totalMinutesToday, locked, scheduledProjects };
+}
+
 function requireOwner(session: AppSession) {
   if (session.user.role !== "owner") {
     throw new Error("Not authorized");

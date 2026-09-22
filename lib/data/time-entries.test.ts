@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import {
   deriveStatus,
   deriveDailyLogStatus,
+  getMyDayStatus,
   getTodayTeamStatus,
   getProjectHours,
   getTodayTotalMinutes,
@@ -30,6 +31,7 @@ import { createExtraWorkCase } from "./extra-work";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
+import { copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
 
 function ownerSession(id: number): AppSession {
   return { user: { id, role: "owner" } };
@@ -103,6 +105,64 @@ describe("deriveDailyLogStatus", () => {
   it("is not_started when scheduled less than 2 hours ago with nothing logged", () => {
     // now is 10:00 UTC = 12:00 Copenhagen (UTC+2 in September); scheduled 11:00 is 1h ago
     expect(deriveDailyLogStatus(now, "11:00", false)).toBe("not_started");
+  });
+});
+
+describe("getMyDayStatus", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    assertTestDatabase();
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("is not_started with nothing saved and nothing scheduled", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    const result = await getMyDayStatus(session);
+    expect(result.status).toBe("not_started");
+    expect(result.entries).toEqual([]);
+    expect(result.totalMinutesToday).toBe(0);
+    expect(result.locked).toBe(false);
+    expect(result.scheduledProjects).toEqual([]);
+  });
+
+  it("reflects a saved entry as logged, with hours and name", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ name: "Villavej 12" });
+    cleanupProjects.push(project.id);
+    const today = copenhagenDateString(new Date());
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    const endedAt = new Date(startedAt.getTime() + 4 * 3600000);
+    await db.insert(timeEntries).values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt });
+
+    const result = await getMyDayStatus(carpenterSessionFor(carpenter.id));
+    expect(result.status).toBe("logged");
+    expect(result.entries).toEqual([{ projectId: project.id, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }]);
+    expect(result.totalMinutesToday).toBe(240);
+    expect(result.locked).toBe(false);
+  });
+
+  it("reports locked when any of today's entries are already approved", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const today = copenhagenDateString(new Date());
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    const endedAt = new Date(startedAt.getTime() + 2 * 3600000);
+    await db
+      .insert(timeEntries)
+      .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt, approvalStatus: "approved" });
+
+    const result = await getMyDayStatus(carpenterSessionFor(carpenter.id));
+    expect(result.locked).toBe(true);
   });
 });
 
