@@ -22,11 +22,12 @@ import {
   deleteAllAssignmentsForProject,
 } from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
-import { createExtraWorkCase } from "./extra-work";
+import { createExtraWorkCase, getExtraWorkCaseHours } from "./extra-work";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
 import { copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
+import { getMondayOf } from "@/lib/calendar-week";
 
 function ownerSession(id: number): AppSession {
   return { user: { id, role: "owner" } };
@@ -302,6 +303,80 @@ describe("saveMyDayEntries", () => {
 
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
     expect(rows).toHaveLength(0);
+  });
+});
+
+describe("saveMyDayEntries → owner-facing reads", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    assertTestDatabase();
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
+    for (const id of cleanupProjects.splice(0)) {
+      await deleteAllAssignmentsForProject(id);
+      await deleteTestProject(id);
+    }
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("hours a carpenter logs against a project show up on that project's owner-side hours", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Mads Jensen" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ name: "Villavej 12" });
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(carpenterSessionFor(carpenter.id), today, [{ projectId: project.id, hours: 4 }]);
+
+    const hours = await getProjectHours(ownerSession(owner.id), project.id);
+    const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
+    expect(carpenterHours?.userName).toBe("Mads Jensen");
+    expect(carpenterHours?.totalMinutes).toBe(240);
+
+    // Also visible on the owner's company-wide weekly Timer review table.
+    const weekStart = getMondayOf(new Date());
+    const weekEntries = await listWeekTimeEntriesForReview(ownerSession(owner.id), weekStart);
+    const reviewRow = weekEntries.find((e) => e.userId === carpenter.id && e.projectId === project.id);
+    expect(reviewRow).toBeDefined();
+    expect(reviewRow?.userName).toBe("Mads Jensen");
+    expect(reviewRow?.extraWorkCaseId).toBeNull();
+  });
+
+  it("hours a carpenter logs against an ekstraopgave show up on that specific case's owner-side hours", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Peter Hansen" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const today = copenhagenDateString(new Date());
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Flyt døråbning" });
+
+    try {
+      await saveMyDayEntries(carpenterSessionFor(carpenter.id), today, [{ extraWorkCaseId: workCase.id, hours: 2.5 }]);
+
+      const caseHours = await getExtraWorkCaseHours(ownerSession(owner.id), workCase.id);
+      const carpenterHours = caseHours.entries.find((h) => h.userId === carpenter.id);
+      expect(carpenterHours?.userName).toBe("Peter Hansen");
+      expect(carpenterHours?.totalMinutes).toBe(150);
+      expect(caseHours.totalMinutes).toBe(150);
+
+      // getProjectHours (the project's own Timer tab) is unaffected by this
+      // redesign and still sums all work on the project's projectId,
+      // extra-work included - it's still work done on that project, just a
+      // different task within it. getExtraWorkCaseHours above is the
+      // narrower, case-specific breakdown of that same time.
+      const projectHours = await getProjectHours(ownerSession(owner.id), project.id);
+      expect(projectHours.entries.find((h) => h.userId === carpenter.id)?.totalMinutes).toBe(150);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
   });
 });
 
