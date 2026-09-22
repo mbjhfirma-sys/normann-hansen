@@ -15,7 +15,7 @@ export function WeatherForecast({ forecast }: { forecast: DayForecast[] }) {
     <Card className="p-5">
       <div className="flex justify-between items-center mb-3">
         <h3 className="font-title-lg text-title-lg text-on-surface">Vejrudsigt — Vordingborg</h3>
-        <span className="font-label-md text-label-md text-on-surface-variant">Open-Meteo</span>
+        <span className="font-label-md text-label-md text-on-surface-variant">DMI</span>
       </div>
       {forecast.length === 0 ? (
         <p className="font-body-md text-body-md text-on-surface-variant">Vejrudsigt utilgængelig lige nu.</p>

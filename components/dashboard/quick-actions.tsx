@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 
 const INTEGRATIONS = [
   { name: "e-conomic (bogføring)", status: "Ikke forbundet" },
-  { name: "Vejrdata (Open-Meteo)", status: "Live" },
+  { name: "Vejrdata (DMI)", status: "Live" },
 ];
 
 export function QuickActions() {

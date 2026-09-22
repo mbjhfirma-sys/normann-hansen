@@ -1,5 +1,5 @@
 const INTEGRATIONS = [
-  { name: "Vejrdata (Open-Meteo)", status: "Live" },
+  { name: "Vejrdata (DMI)", status: "Live" },
   { name: "e-conomic (bogføring)", status: "Ikke forbundet" },
 ];
 
