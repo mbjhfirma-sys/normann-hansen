@@ -1,10 +1,11 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ExtraWorkCaseDialog } from "./extra-work-case-dialog";
+import { ExtraWorkCaseDetailDialog } from "./extra-work-case-detail-dialog";
 import { toggleExtraWorkCaseStatusAction } from "@/app/(owner)/projekter/actions";
 
 export type ExtraWorkCaseRow = {
@@ -19,6 +20,7 @@ export type ExtraWorkCaseRow = {
 export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; cases: ExtraWorkCaseRow[] }) {
   const [isPending, startTransition] = useTransition();
   const { showToast } = useToast();
+  const [openCase, setOpenCase] = useState<ExtraWorkCaseRow | null>(null);
 
   function toggle(row: ExtraWorkCaseRow) {
     const nextStatus = row.status === "open" ? "completed" : "open";
@@ -46,13 +48,19 @@ export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; c
         <div className="border border-surface-variant rounded-xl overflow-hidden divide-y divide-surface-variant">
           {cases.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="font-body-md text-body-md text-on-surface font-semibold truncate">{c.title}</p>
+              <button
+                type="button"
+                onClick={() => setOpenCase(c)}
+                className="min-w-0 text-left hover:opacity-80 transition-opacity"
+              >
+                <p className="font-body-md text-body-md text-on-surface font-semibold truncate underline decoration-dotted underline-offset-2">
+                  {c.title}
+                </p>
                 {c.description && <p className="font-label-md text-label-md text-on-surface-variant truncate">{c.description}</p>}
                 {c.projectId !== projectId && (
                   <p className="font-label-md text-label-md text-on-surface-variant">{c.projectName}</p>
                 )}
-              </div>
+              </button>
               <div className="flex items-center gap-2 shrink-0">
                 <Badge variant={c.status === "open" ? "primary" : "neutral"}>{c.status === "open" ? "Åben" : "Afsluttet"}</Badge>
                 <Button variant="secondary" disabled={isPending} onClick={() => toggle(c)}>
@@ -62,6 +70,10 @@ export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; c
             </div>
           ))}
         </div>
+      )}
+
+      {openCase && (
+        <ExtraWorkCaseDetailDialog caseRow={openCase} projectId={projectId} onClose={() => setOpenCase(null)} />
       )}
     </div>
   );

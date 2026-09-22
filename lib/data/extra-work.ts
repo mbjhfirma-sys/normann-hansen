@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { extraWorkCases, projects, projectAssignments } from "@/db/schema";
+import { extraWorkCases, projects, projectAssignments, timeEntries, users } from "@/db/schema";
 import { getProjectDetail } from "./projects";
 import type { AppSession } from "./session";
 
@@ -149,4 +149,75 @@ export async function updateExtraWorkCaseStatus(session: AppSession, caseId: num
   const [updated] = await db.update(extraWorkCases).set({ status }).where(eq(extraWorkCases.id, caseId)).returning();
   if (!updated) throw new Error("Ekstraopgave findes ikke");
   return updated;
+}
+
+export async function updateExtraWorkCase(
+  session: AppSession,
+  caseId: number,
+  data: { title: string; description?: string }
+) {
+  requireOwner(session);
+  if (!data.title.trim()) throw new Error("Titel er påkrævet");
+  const [updated] = await db
+    .update(extraWorkCases)
+    .set({ title: data.title.trim(), description: data.description?.trim() || null })
+    .where(eq(extraWorkCases.id, caseId))
+    .returning();
+  if (!updated) throw new Error("Ekstraopgave findes ikke");
+  return updated;
+}
+
+/**
+ * Hard delete. Time entries already logged against the case aren't deleted -
+ * they're converted back to normal production time (extraWorkCaseId cleared,
+ * bonusEligible restored to true, mirroring resolveExtraWork's null branch in
+ * time-entries.ts) so removing a mis-created case never erases a carpenter's
+ * logged hours. That update must happen before the delete: a CHECK constraint
+ * ties extraWorkCaseId and bonusEligible together, and the FK would otherwise
+ * block deleting a case rows still reference.
+ */
+export async function deleteExtraWorkCase(session: AppSession, caseId: number) {
+  requireOwner(session);
+  await db
+    .update(timeEntries)
+    .set({ extraWorkCaseId: null, bonusEligible: true })
+    .where(eq(timeEntries.extraWorkCaseId, caseId));
+  const [deleted] = await db
+    .delete(extraWorkCases)
+    .where(eq(extraWorkCases.id, caseId))
+    .returning({ id: extraWorkCases.id });
+  if (!deleted) throw new Error("Ekstraopgave findes ikke");
+}
+
+/** Time logged against a single extra-work case, broken down per carpenter. */
+export async function getExtraWorkCaseHours(session: AppSession, caseId: number) {
+  requireOwner(session);
+
+  const rows = await db
+    .select({
+      userId: timeEntries.userId,
+      userName: users.name,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+    })
+    .from(timeEntries)
+    .innerJoin(users, eq(timeEntries.userId, users.id))
+    .where(and(eq(timeEntries.extraWorkCaseId, caseId), eq(timeEntries.type, "work")));
+
+  const byUser = new Map<number, { userId: number; userName: string; totalMinutes: number }>();
+  const now = new Date();
+  for (const row of rows) {
+    const endTime = row.endedAt ?? now;
+    const minutes = (endTime.getTime() - row.startedAt.getTime()) / 60000;
+    const existing = byUser.get(row.userId);
+    if (existing) {
+      existing.totalMinutes += minutes;
+    } else {
+      byUser.set(row.userId, { userId: row.userId, userName: row.userName, totalMinutes: minutes });
+    }
+  }
+
+  const entries = [...byUser.values()].sort((a, b) => b.totalMinutes - a.totalMinutes);
+  const totalMinutes = entries.reduce((sum, e) => sum + e.totalMinutes, 0);
+  return { entries, totalMinutes };
 }

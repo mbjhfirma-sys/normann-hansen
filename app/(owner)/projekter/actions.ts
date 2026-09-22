@@ -4,8 +4,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwnerSession } from "@/lib/data/session";
 import { createProject, updateProjectStatus, deleteProject } from "@/lib/data/projects";
-import { createExtraWorkCase, updateExtraWorkCaseStatus } from "@/lib/data/extra-work";
-import { parseCreateProjectInput, parseProjectStatusInput, parseCreateExtraWorkCaseInput } from "./validation";
+import {
+  createExtraWorkCase,
+  updateExtraWorkCaseStatus,
+  updateExtraWorkCase,
+  deleteExtraWorkCase,
+  getExtraWorkCaseHours,
+} from "@/lib/data/extra-work";
+import {
+  parseCreateProjectInput,
+  parseProjectStatusInput,
+  parseCreateExtraWorkCaseInput,
+  parseUpdateExtraWorkCaseInput,
+} from "./validation";
 
 export type CreateProjectResult = { error?: string };
 
@@ -85,4 +96,50 @@ export async function toggleExtraWorkCaseStatusAction(
   }
   revalidatePath(`/projekter/${projectId}`);
   return {};
+}
+
+export async function updateExtraWorkCaseAction(
+  caseId: number,
+  projectId: number,
+  formData: FormData
+): Promise<ProjectActionResult> {
+  const parsed = parseUpdateExtraWorkCaseInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  try {
+    await updateExtraWorkCase(session, caseId, parsed.data);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke opdatere ekstraopgave" };
+  }
+  revalidatePath(`/projekter/${projectId}`);
+  return {};
+}
+
+export async function deleteExtraWorkCaseAction(caseId: number, projectId: number): Promise<ProjectActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await deleteExtraWorkCase(session, caseId);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke slette ekstraopgave" };
+  }
+  revalidatePath(`/projekter/${projectId}`);
+  return {};
+}
+
+export type ExtraWorkCaseHoursResult = {
+  entries: { userId: number; userName: string; totalMinutes: number }[];
+  totalMinutes: number;
+  error?: string;
+};
+
+export async function getExtraWorkCaseHoursAction(caseId: number): Promise<ExtraWorkCaseHoursResult> {
+  const session = await requireOwnerSession();
+  try {
+    return await getExtraWorkCaseHours(session, caseId);
+  } catch (err) {
+    return { entries: [], totalMinutes: 0, error: err instanceof Error ? err.message : "Kunne ikke hente timer" };
+  }
 }

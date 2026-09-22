@@ -48,3 +48,15 @@ export function parseCreateExtraWorkCaseInput(formData: FormData) {
     description: formData.get("description") || undefined,
   });
 }
+
+export const updateExtraWorkCaseSchema = z.object({
+  title: z.string().min(1, "Titel er påkrævet"),
+  description: z.string().optional(),
+});
+
+export function parseUpdateExtraWorkCaseInput(formData: FormData) {
+  return updateExtraWorkCaseSchema.safeParse({
+    title: formData.get("title"),
+    description: formData.get("description") || undefined,
+  });
+}
