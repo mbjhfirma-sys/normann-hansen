@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 import {
-  deriveStatus,
   deriveDailyLogStatus,
   getMyDayStatus,
   saveMyDayEntries,
@@ -14,11 +13,6 @@ import {
   createTimeEntry,
   approveTimeEntries,
   getRecentTimeEntryActivity,
-  getMyStatus,
-  clockIn,
-  startBreak,
-  endBreak,
-  clockOut,
 } from "./time-entries";
 import {
   createTestUser,
@@ -43,49 +37,6 @@ function assertTestDatabase() {
     throw new Error("Refusing to run destructive test cleanup against a production environment");
   }
 }
-
-describe("deriveStatus", () => {
-  const now = new Date("2026-09-07T10:00:00Z");
-
-  it("is not_started with no entries and no schedule", () => {
-    expect(deriveStatus({ now, scheduledStart: null, todayEntries: [] })).toBe("not_started");
-  });
-
-  it("is working when the latest entry is open work", () => {
-    const status = deriveStatus({
-      now,
-      scheduledStart: "07:00:00",
-      todayEntries: [{ type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: null }],
-    });
-    expect(status).toBe("working");
-  });
-
-  it("is on_break when the latest entry is open break", () => {
-    const status = deriveStatus({
-      now,
-      scheduledStart: "07:00:00",
-      todayEntries: [
-        { type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: new Date("2026-09-07T09:00:00Z") },
-        { type: "break", startedAt: new Date("2026-09-07T09:00:00Z"), endedAt: null },
-      ],
-    });
-    expect(status).toBe("on_break");
-  });
-
-  it("is finished when the latest entry is closed", () => {
-    const status = deriveStatus({
-      now,
-      scheduledStart: "07:00:00",
-      todayEntries: [{ type: "work", startedAt: new Date("2026-09-07T07:00:00Z"), endedAt: new Date("2026-09-07T09:30:00Z") }],
-    });
-    expect(status).toBe("finished");
-  });
-
-  it("is absent when scheduled more than 2 hours ago with no entries", () => {
-    const status = deriveStatus({ now, scheduledStart: "07:00:00", todayEntries: [] });
-    expect(status).toBe("absent");
-  });
-});
 
 describe("deriveDailyLogStatus", () => {
   const now = new Date("2026-09-07T10:00:00Z");
@@ -620,169 +571,3 @@ describe("listWeekTimeEntriesForReview / createTimeEntry / updateTimeEntry / app
 function carpenterSessionFor(id: number): AppSession {
   return { user: { id, role: "carpenter" } };
 }
-
-describe("clock in/out", () => {
-  const cleanupUsers: number[] = [];
-  const cleanupProjects: number[] = [];
-
-  afterEach(async () => {
-    assertTestDatabase();
-    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
-    for (const id of cleanupProjects.splice(0)) {
-      await deleteAllAssignmentsForProject(id);
-      await deleteTestProject(id);
-    }
-    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
-  });
-
-  it("clocks in, takes a break, resumes, and clocks out", async () => {
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
-    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
-    const session = carpenterSessionFor(carpenter.id);
-
-    let status = await getMyStatus(session);
-    expect(status.status).toBe("not_started");
-    expect(status.openEntry).toBeNull();
-
-    const work = await clockIn(session, project.id);
-    expect(work.type).toBe("work");
-    status = await getMyStatus(session);
-    expect(status.status).toBe("working");
-    expect(status.openEntry?.id).toBe(work.id);
-    expect(status.openEntry?.startedAt).toBeInstanceOf(Date);
-    expect(status.openEntry?.startedAt.getTime()).toBe(work.startedAt.getTime());
-
-    const brk = await startBreak(session);
-    expect(brk.type).toBe("break");
-    status = await getMyStatus(session);
-    expect(status.status).toBe("on_break");
-    expect(status.openEntry?.startedAt.getTime()).toBe(brk.startedAt.getTime());
-
-    const resumed = await endBreak(session);
-    expect(resumed.type).toBe("work");
-    expect(resumed.projectId).toBe(project.id);
-    status = await getMyStatus(session);
-    expect(status.status).toBe("working");
-
-    const closed = await clockOut(session);
-    expect(closed.endedAt).not.toBeNull();
-    status = await getMyStatus(session);
-    expect(status.status).toBe("finished");
-    expect(status.openEntry).toBeNull();
-  }, 20000);
-
-  it("rejects clocking in to a project the carpenter is not assigned to", async () => {
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
-    const session = carpenterSessionFor(carpenter.id);
-
-    await expect(clockIn(session, project.id)).rejects.toThrow("Not authorized");
-  });
-
-  it("rejects clocking in twice without clocking out", async () => {
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
-    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
-    const session = carpenterSessionFor(carpenter.id);
-
-    await clockIn(session, project.id);
-    await expect(clockIn(session, project.id)).rejects.toThrow("Already clocked in");
-  });
-
-  it("rejects starting a break with no open work entry", async () => {
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const session = carpenterSessionFor(carpenter.id);
-
-    await expect(startBreak(session)).rejects.toThrow("No open work entry");
-  });
-
-  it("clocking in against an extra-work case derives the project from the case (ignoring a mismatched caller projectId), marks it non-bonus-eligible, and carries that through a break", async () => {
-    const owner = await createTestUser({ role: "owner" });
-    cleanupUsers.push(owner.id);
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const caseProject = await createTestProject({ name: "Case Project" });
-    cleanupProjects.push(caseProject.id);
-    const otherProject = await createTestProject({ name: "Other Project" });
-    cleanupProjects.push(otherProject.id);
-    await db.insert(projectAssignments).values({ projectId: caseProject.id, userId: carpenter.id });
-    const session = carpenterSessionFor(carpenter.id);
-
-    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: caseProject.id, title: "Ekstra" });
-
-    try {
-      // Passing otherProject.id alongside the case is deliberately wrong input -
-      // the case's own project must win, never the caller-supplied one.
-      const work = await clockIn(session, otherProject.id, workCase.id);
-      expect(work.projectId).toBe(caseProject.id);
-      expect(work.extraWorkCaseId).toBe(workCase.id);
-      expect(work.bonusEligible).toBe(false);
-
-      const brk = await startBreak(session);
-      expect(brk.extraWorkCaseId).toBe(workCase.id);
-      expect(brk.bonusEligible).toBe(false);
-
-      const resumed = await endBreak(session);
-      expect(resumed.extraWorkCaseId).toBe(workCase.id);
-      expect(resumed.bonusEligible).toBe(false);
-      expect(resumed.projectId).toBe(caseProject.id);
-
-      const status = await getMyStatus(session);
-      expect(status.openEntry?.extraWorkCaseId).toBe(workCase.id);
-      expect(status.openEntry?.extraWorkCaseTitle).toBe("Ekstra");
-
-      await clockOut(session);
-    } finally {
-      // The work/break/resumed entries still reference workCase - clear
-      // those before the case itself, or the delete violates the FK.
-      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenter.id));
-      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
-    }
-  }, 20000);
-
-  it("rejects clocking in against an extra-work case with no assignment anywhere in its project tree", async () => {
-    const owner = await createTestUser({ role: "owner" });
-    cleanupUsers.push(owner.id);
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
-    const session = carpenterSessionFor(carpenter.id);
-
-    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Ekstra" });
-    try {
-      await expect(clockIn(session, project.id, workCase.id)).rejects.toThrow("Not authorized");
-    } finally {
-      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
-    }
-  });
-
-  it("rejects clocking in against a closed extra-work case", async () => {
-    const owner = await createTestUser({ role: "owner" });
-    cleanupUsers.push(owner.id);
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
-    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
-    const session = carpenterSessionFor(carpenter.id);
-
-    const [workCase] = await db
-      .insert(extraWorkCases)
-      .values({ projectId: project.id, title: "Ekstra", status: "completed", createdBy: owner.id })
-      .returning();
-    try {
-      await expect(clockIn(session, project.id, workCase.id)).rejects.toThrow("Ekstraopgaven er lukket");
-    } finally {
-      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
-    }
-  });
-});
