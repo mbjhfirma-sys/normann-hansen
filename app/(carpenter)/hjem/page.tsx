@@ -1,5 +1,5 @@
 import { requireSession } from "@/lib/data/session";
-import { getMyStatus } from "@/lib/data/time-entries";
+import { getMyDayStatus } from "@/lib/data/time-entries";
 import { listMyProjects, getProjectAssignees } from "@/lib/data/projects";
 import { getMyWeekSchedule } from "@/lib/data/schedule";
 import { getMyWeekHours } from "@/lib/data/users";
@@ -11,8 +11,8 @@ import { getUnreadSummary, getBroadcastMessages, getDirectMessages, getOwnerCont
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { getMondayOf } from "@/lib/calendar-week";
 import { copenhagenDateString, formatCopenhagenDayLabel, copenhagenGreeting } from "@/lib/time";
-import { resolveActiveProjectId } from "@/lib/carpenter-home";
-import { StatusCard } from "@/components/carpenter/status-card";
+import { resolveActiveProjectId, resolveDefaultDayEntry } from "@/lib/carpenter-home";
+import { TallyCard } from "@/components/carpenter/tally-card";
 import { TodayWorkCard } from "@/components/carpenter/today-work-card";
 import { TodaysTasks } from "@/components/carpenter/todays-tasks";
 import { GlanceStats } from "@/components/carpenter/glance-stats";
@@ -26,7 +26,7 @@ export default async function CarpenterHomePage() {
 
   const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, unread, forecast, ownerContact, openExtraWorkCases] =
     await Promise.all([
-      getMyStatus(session),
+      getMyDayStatus(session),
       listMyProjects(session),
       getMyWeekSchedule(session, weekStart),
       getMyWeekHours(session, weekStart),
@@ -46,11 +46,11 @@ export default async function CarpenterHomePage() {
     .filter((entry) => entry.date === today)
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
-  // "Dagens Arbejde" picks the project the carpenter is actually clocked
-  // into if there is one, otherwise the earliest-starting project scheduled
-  // for today (only genuinely ambiguous when neither applies, in which case
-  // there's nothing to show and the card is omitted below).
-  const activeProjectId = resolveActiveProjectId(status.openEntry, todaySchedule);
+  // "Dagens Arbejde" picks the earliest-starting project scheduled for
+  // today, or falls back to whichever normal-project entry already has the
+  // most hours logged today (only genuinely ambiguous when neither applies,
+  // in which case there's nothing to show and the card is omitted below).
+  const activeProjectId = resolveActiveProjectId(todaySchedule, status.entries);
 
   let crew: { id: number; name: string }[] = [];
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
@@ -104,14 +104,14 @@ export default async function CarpenterHomePage() {
         )}
       </header>
 
-      <StatusCard
+      <TallyCard
         status={status.status}
-        openEntry={status.openEntry}
-        scheduledProjects={status.scheduledProjects}
+        savedEntries={status.entries}
+        locked={status.locked}
+        ownerName={ownerContact?.name ?? null}
         myProjects={myProjects}
-        totalWorkMinutesToday={status.totalWorkMinutesToday}
-        activeSchedule={activeSchedule}
         openExtraWorkCases={openExtraWorkCases}
+        defaultEntry={resolveDefaultDayEntry(status.scheduledProjects)}
       />
 
       <GlanceStats
