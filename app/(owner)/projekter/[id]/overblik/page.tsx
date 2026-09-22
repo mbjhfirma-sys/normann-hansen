@@ -233,7 +233,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
                 <span className="material-symbols-outlined text-[16px]">task_alt</span> Opret opgave
               </Link>
               <Link
-                href={`/projekter/${projectId}/billeder`}
+                href={`/projekter/${projectId}/kvalitetssikring`}
                 className="font-body-md text-body-md text-on-surface-variant hover:text-primary hover:bg-surface-container-low px-2.5 py-2 rounded-lg border border-surface-variant flex items-center gap-2 transition-colors"
               >
                 <span className="material-symbols-outlined text-[16px]">photo_camera</span> Upload billede

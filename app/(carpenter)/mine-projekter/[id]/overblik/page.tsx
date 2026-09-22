@@ -170,7 +170,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
             <p className="font-label-md text-[11px] font-bold text-on-surface uppercase mb-2.5">Hurtige handlinger</p>
             <div className="flex flex-col gap-1.5">
               <Link
-                href={`/mine-projekter/${projectId}/billeder`}
+                href={`/mine-projekter/${projectId}/kvalitetssikring`}
                 className="font-body-md text-body-md text-on-surface-variant hover:text-primary hover:bg-surface-container-low px-2.5 py-2 rounded-lg border border-surface-variant flex items-center gap-2 transition-colors"
               >
                 <span className="material-symbols-outlined text-[16px]">photo_camera</span> Upload billede

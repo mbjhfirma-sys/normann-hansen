@@ -8,7 +8,7 @@ const TABS = [
   { slug: "opgaver", label: "Opgaver" },
   { slug: "materialer", label: "Materialer" },
   { slug: "timer", label: "Timer" },
-  { slug: "billeder", label: "Billeder" },
+  { slug: "kvalitetssikring", label: "Kvalitetssikring" },
   { slug: "dokumenter", label: "Dokumenter" },
   { slug: "noter", label: "Noter" },
 ];

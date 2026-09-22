@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { StatCard } from "@/components/projects/stat-card";
 import { formatRelativeCopenhagen } from "@/lib/time";
+import { isLikelyImageUrl } from "@/lib/is-likely-image-file";
 
 interface Photo {
   id: number;
@@ -59,22 +60,32 @@ export function PhotoGallery({
         <p className="font-body-md text-body-md text-on-surface-variant">Ingen billeder endnu.</p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-gutter">
-          {photos.map((photo) => (
-            <button
-              key={photo.id}
-              onClick={() => setPreview(photo)}
-              className="text-left rounded-lg border border-surface-variant overflow-hidden bg-surface-container-lowest hover:shadow-md transition-shadow"
-            >
-              <div className="aspect-square overflow-hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo.blobUrl} alt={photo.note ?? "Projektbillede"} className="w-full h-full object-cover" />
-              </div>
-              <div className="px-2.5 py-2">
-                <p className="font-label-md text-label-md text-on-surface font-medium truncate">{photo.userName}</p>
-                <p className="font-label-md text-label-md text-on-surface-variant">{formatRelativeCopenhagen(photo.createdAt)}</p>
-              </div>
-            </button>
-          ))}
+          {photos.map((photo) => {
+            const isImage = isLikelyImageUrl(photo.blobUrl);
+            return (
+              <button
+                key={photo.id}
+                onClick={() => (isImage ? setPreview(photo) : window.open(photo.blobUrl, "_blank", "noopener"))}
+                className="text-left rounded-lg border border-surface-variant overflow-hidden bg-surface-container-lowest hover:shadow-md transition-shadow"
+              >
+                <div className="aspect-square overflow-hidden">
+                  {isImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={photo.blobUrl} alt={photo.note ?? "Projektbillede"} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-surface-container text-on-surface-variant">
+                      <span className="material-symbols-outlined text-[32px]">description</span>
+                      <span className="font-label-md text-[10px]">Åbn fil</span>
+                    </div>
+                  )}
+                </div>
+                <div className="px-2.5 py-2">
+                  <p className="font-label-md text-label-md text-on-surface font-medium truncate">{photo.userName}</p>
+                  <p className="font-label-md text-label-md text-on-surface-variant">{formatRelativeCopenhagen(photo.createdAt)}</p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 

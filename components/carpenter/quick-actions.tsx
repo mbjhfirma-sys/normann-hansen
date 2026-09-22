@@ -10,7 +10,7 @@ const LINK_CLASS =
 export function QuickActions({ projectId }: { projectId: number }) {
   return (
     <section className="grid grid-cols-3 gap-3">
-      <Link href={`/mine-projekter/${projectId}/billeder`} className={LINK_CLASS}>
+      <Link href={`/mine-projekter/${projectId}/kvalitetssikring`} className={LINK_CLASS}>
         <span className="material-symbols-outlined text-[20px]">photo_camera</span>
         BILLEDE
       </Link>
