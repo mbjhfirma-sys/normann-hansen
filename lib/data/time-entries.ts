@@ -153,6 +153,7 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
       and(
         eq(timeEntries.userId, session.user.id),
         eq(timeEntries.type, "work"),
+        isNotNull(timeEntries.endedAt),
         gte(timeEntries.startedAt, dayStart),
         lte(timeEntries.startedAt, dayEnd)
       )

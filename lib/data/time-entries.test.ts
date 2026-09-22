@@ -231,6 +231,26 @@ describe("saveMyDayEntries", () => {
     }
   });
 
+  it("rejects an extra-work case with no assignment anywhere in its project tree", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Flyt dør" });
+
+    try {
+      await expect(saveMyDayEntries(session, today, [{ extraWorkCaseId: workCase.id, hours: 2 }])).rejects.toThrow(
+        "Not authorized"
+      );
+    } finally {
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
+
   it("updates an existing row's hours on a second save instead of duplicating it", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
@@ -271,6 +291,22 @@ describe("saveMyDayEntries", () => {
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
     expect(rows).toHaveLength(1);
     expect(rows[0].projectId).toBe(projectA.id);
+  });
+
+  it("deletes a row when it's resubmitted with 0 hours instead of being omitted", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 0 }]);
+
+    const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(rows).toHaveLength(0);
   });
 
   it("refuses to change anything once a day's entries are approved", async () => {
