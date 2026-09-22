@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   deriveStatus,
+  deriveDailyLogStatus,
   getTodayTeamStatus,
   getProjectHours,
   getTodayTotalMinutes,
@@ -80,6 +81,28 @@ describe("deriveStatus", () => {
   it("is absent when scheduled more than 2 hours ago with no entries", () => {
     const status = deriveStatus({ now, scheduledStart: "07:00:00", todayEntries: [] });
     expect(status).toBe("absent");
+  });
+});
+
+describe("deriveDailyLogStatus", () => {
+  const now = new Date("2026-09-07T10:00:00Z");
+
+  it("is not_started with nothing logged and no schedule", () => {
+    expect(deriveDailyLogStatus(now, null, false)).toBe("not_started");
+  });
+
+  it("is logged whenever something has been saved today, regardless of schedule", () => {
+    expect(deriveDailyLogStatus(now, "07:00", true)).toBe("logged");
+    expect(deriveDailyLogStatus(now, null, true)).toBe("logged");
+  });
+
+  it("is absent when scheduled more than 2 hours ago with nothing logged", () => {
+    expect(deriveDailyLogStatus(now, "07:00", false)).toBe("absent");
+  });
+
+  it("is not_started when scheduled less than 2 hours ago with nothing logged", () => {
+    // now is 10:00 UTC = 12:00 Copenhagen (UTC+2 in September); scheduled 11:00 is 1h ago
+    expect(deriveDailyLogStatus(now, "11:00", false)).toBe("not_started");
   });
 });
 

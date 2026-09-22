@@ -40,6 +40,26 @@ export function deriveStatus(params: {
   return "not_started";
 }
 
+export type DailyLogStatus = "logged" | "not_started" | "absent";
+
+/**
+ * Replaces deriveStatus for the batch-entry model: there's no more "open"
+ * entry to distinguish working/on_break/finished, only whether anything's
+ * been saved for the day at all. Same 120-minute late threshold as before.
+ */
+export function deriveDailyLogStatus(now: Date, scheduledStart: string | null, hasLoggedToday: boolean): DailyLogStatus {
+  if (hasLoggedToday) return "logged";
+  if (scheduledStart) {
+    const [schedHours, schedMinutes] = scheduledStart.split(":").map(Number);
+    const scheduledMinutes = schedHours * 60 + schedMinutes;
+    const nowMinutes = copenhagenMinutesSinceMidnight(now);
+    if (nowMinutes - scheduledMinutes > 120) {
+      return "absent";
+    }
+  }
+  return "not_started";
+}
+
 function requireOwner(session: AppSession) {
   if (session.user.role !== "owner") {
     throw new Error("Not authorized");
