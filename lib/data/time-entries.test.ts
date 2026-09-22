@@ -354,23 +354,18 @@ describe("saveMyDayEntries", () => {
   });
 });
 
-describe("getTodayTeamStatus / getProjectHours", () => {
+describe("getTodayTeamStatus", () => {
   const cleanupUsers: number[] = [];
   const cleanupProjects: number[] = [];
-  const cleanupEntries: number[] = [];
 
   afterEach(async () => {
     assertTestDatabase();
-    cleanupEntries.splice(0);
-    // Scoped to this test's own users, not a blanket db.delete(timeEntries) —
-    // that would race with concurrently-running test files asserting on
-    // their own timeEntries rows against the shared dev database.
     for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
     for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
     for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
   });
 
-  it("includes a carpenter with an open work entry as working, and totals project hours", async () => {
+  it("shows a carpenter with a saved entry as logged", async () => {
     const owner = await createTestUser({ role: "owner" });
     cleanupUsers.push(owner.id);
     const carpenter = await createTestUser({ role: "carpenter" });
@@ -379,21 +374,33 @@ describe("getTodayTeamStatus / getProjectHours", () => {
     cleanupProjects.push(project.id);
 
     const startedAt = new Date();
-    startedAt.setHours(startedAt.getHours() - 1);
+    startedAt.setHours(startedAt.getHours() - 4);
+    const endedAt = new Date();
     const [entry] = await db
       .insert(timeEntries)
-      .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt })
+      .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt })
       .returning();
-    cleanupEntries.push(entry.id);
 
-    const status = await getTodayTeamStatus(ownerSession(owner.id));
-    const row = status.find((s) => s.user.id === carpenter.id);
-    expect(row?.status).toBe("working");
+    const teamStatus = await getTodayTeamStatus(ownerSession(owner.id));
+    const row = teamStatus.find((s) => s.user.id === carpenter.id);
+    expect(row?.status).toBe("logged");
     expect(row?.currentProjectName).toBe(project.name);
 
     const hours = await getProjectHours(ownerSession(owner.id), project.id);
     const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
-    expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(59);
+    expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(239);
+  });
+
+  it("shows a carpenter with nothing logged and no schedule as not_started", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    const teamStatus = await getTodayTeamStatus(ownerSession(owner.id));
+    const row = teamStatus.find((s) => s.user.id === carpenter.id);
+    expect(row?.status).toBe("not_started");
+    expect(row?.currentProjectName).toBeNull();
   });
 });
 

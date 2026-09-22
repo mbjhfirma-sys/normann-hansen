@@ -267,34 +267,20 @@ export async function getTodayTeamStatus(session: AppSession) {
     })
     .from(timeEntries)
     .leftJoin(projects, eq(timeEntries.projectId, projects.id))
-    .where(and(gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd)));
+    .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd)));
 
   return carpenters.map((carpenter) => {
     const schedule = todaySchedule.find((s) => s.userId === carpenter.id);
-    const entries = todayEntriesData
-      .filter((e) => e.userId === carpenter.id)
-      .map((e) => ({
-        type: e.type,
-        startedAt: e.startedAt,
-        endedAt: e.endedAt,
-        projectId: e.projectId,
-        projectName: e.projectName,
-      }));
-
-    const status = deriveStatus({
-      now,
-      scheduledStart: schedule?.startTime ?? null,
-      todayEntries: entries,
-    });
-
-    const openEntry = entries.find((e) => e.endedAt === null);
+    const entries = todayEntriesData.filter((e) => e.userId === carpenter.id);
+    const hasLoggedToday = entries.length > 0;
+    const status = deriveDailyLogStatus(now, schedule?.startTime ?? null, hasLoggedToday);
+    const latest = [...entries].sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
 
     return {
       user: { id: carpenter.id, name: carpenter.name, avatarUrl: carpenter.avatarUrl },
       status,
-      currentProjectName: openEntry?.projectName ?? schedule?.projectName ?? null,
-      currentProjectId: openEntry?.projectId ?? schedule?.projectId ?? null,
-      startTime: openEntry ? formatCopenhagenTime(openEntry.startedAt) : null,
+      currentProjectName: latest?.projectName ?? schedule?.projectName ?? null,
+      currentProjectId: latest?.projectId ?? schedule?.projectId ?? null,
     };
   });
 }
