@@ -14,7 +14,7 @@ export function EmployeeRoster({ employees, weeklyHoursTarget }: { employees: Em
     return employees.filter((e) => e.name.toLowerCase().includes(searchLower));
   }, [employees, search]);
 
-  const workingCount = employees.filter((e) => e.status === "working").length;
+  const loggedCount = employees.filter((e) => e.status === "logged").length;
   const totalMinutes = employees.reduce((sum, e) => sum + e.totalMinutes, 0);
   const avgMinutes = employees.length > 0 ? totalMinutes / employees.length : 0;
   const overCount = employees.filter((e) => e.totalMinutes > weeklyTargetMinutes).length;
@@ -25,7 +25,7 @@ export function EmployeeRoster({ employees, weeklyHoursTarget }: { employees: Em
         <div>
           <h2 className="font-headline-lg text-headline-lg text-on-surface">Medarbejdere</h2>
           <p className="font-body-md text-body-md text-on-surface-variant mt-1">
-            {employees.length} håndværker{employees.length === 1 ? "" : "e"} &middot; team-overblik i realtid
+            {employees.length} håndværker{employees.length === 1 ? "" : "e"} &middot; team-overblik
           </p>
         </div>
         <div className="flex items-center gap-3 min-w-0 flex-wrap sm:flex-nowrap">
@@ -44,8 +44,8 @@ export function EmployeeRoster({ employees, weeklyHoursTarget }: { employees: Em
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-surface-container-lowest border border-surface-variant rounded-2xl p-4">
-          <div className="font-headline-md text-[22px] font-extrabold text-primary leading-none">{workingCount}</div>
-          <div className="font-label-md text-label-md text-on-surface-variant mt-1">Arbejder nu</div>
+          <div className="font-headline-md text-[22px] font-extrabold text-primary leading-none">{loggedCount}</div>
+          <div className="font-label-md text-label-md text-on-surface-variant mt-1">Registreret i dag</div>
         </div>
         <div className="bg-surface-container-lowest border border-surface-variant rounded-2xl p-4">
           <div className="font-headline-md text-[22px] font-extrabold text-on-surface leading-none">{Math.round(totalMinutes / 60)} t</div>

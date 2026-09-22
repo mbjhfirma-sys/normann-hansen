@@ -4,7 +4,7 @@ function formatHoursValue(totalMinutes: number): string {
 }
 
 interface SummaryCardsProps {
-  onShiftCount: number;
+  loggedCount: number;
   totalCarpenters: number;
   activeProjectsCount: number;
   totalMinutesToday: number;
@@ -19,7 +19,7 @@ const CARD_CLASSES =
   "bg-surface-container-lowest border border-surface-variant rounded-xl p-4 flex flex-col justify-between";
 
 export function SummaryCards({
-  onShiftCount,
+  loggedCount,
   totalCarpenters,
   activeProjectsCount,
   totalMinutesToday,
@@ -28,9 +28,9 @@ export function SummaryCards({
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter">
       <div className={CARD_CLASSES}>
-        <p className="font-label-md text-label-md text-on-surface-variant uppercase mb-2">Medarbejdere på arbejde</p>
+        <p className="font-label-md text-label-md text-on-surface-variant uppercase mb-2">Registreret timer i dag</p>
         <div className="flex items-baseline gap-1">
-          <p className="font-title-lg text-title-lg font-bold text-on-surface">{onShiftCount}</p>
+          <p className="font-title-lg text-title-lg font-bold text-on-surface">{loggedCount}</p>
           <span className="font-title-lg text-title-lg text-on-surface-variant font-medium">/ {totalCarpenters}</span>
         </div>
       </div>

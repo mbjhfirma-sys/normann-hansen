@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
-import type { TeamMemberStatus } from "@/lib/data/time-entries";
+import type { DailyLogStatus } from "@/lib/data/time-entries";
 import { TEAM_MEMBER_STATUS_LABELS, TEAM_MEMBER_STATUS_BADGE_CLASSES } from "@/lib/status-labels";
 
 export interface Employee {
@@ -9,7 +9,7 @@ export interface Employee {
   name: string;
   avatarUrl: string | null;
   hiredYear: number;
-  status: TeamMemberStatus;
+  status: DailyLogStatus;
   currentProjectName: string | null;
   totalMinutes: number;
   workedDays: boolean[];

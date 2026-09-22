@@ -40,7 +40,7 @@ export default async function DashboardPage() {
   ]);
 
   const activeProjectsCount = allProjects.filter((p) => p.status === "active").length;
-  const onShiftCount = teamStatus.filter((t) => t.status === "working" || t.status === "on_break").length;
+  const loggedCount = teamStatus.filter((t) => t.status === "logged").length;
 
   return (
     <div className="space-y-gutter">
@@ -50,14 +50,14 @@ export default async function DashboardPage() {
 
       <DailyBriefing
         dayLabel={formatCopenhagenDayLabel(new Date())}
-        onShiftCount={onShiftCount}
+        loggedCount={loggedCount}
         totalCarpenters={teamStatus.length}
         activeProjectsCount={activeProjectsCount}
         notificationCount={notifications.length}
       />
 
       <SummaryCards
-        onShiftCount={onShiftCount}
+        loggedCount={loggedCount}
         totalCarpenters={teamStatus.length}
         activeProjectsCount={activeProjectsCount}
         totalMinutesToday={totalMinutesToday}

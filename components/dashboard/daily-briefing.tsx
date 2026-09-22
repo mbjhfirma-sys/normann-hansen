@@ -1,12 +1,12 @@
 export function DailyBriefing({
   dayLabel,
-  onShiftCount,
+  loggedCount,
   totalCarpenters,
   activeProjectsCount,
   notificationCount,
 }: {
   dayLabel: string;
-  onShiftCount: number;
+  loggedCount: number;
   totalCarpenters: number;
   activeProjectsCount: number;
   notificationCount: number;
@@ -25,15 +25,15 @@ export function DailyBriefing({
           Dagens overblik · {dayLabel}
         </p>
         <p className="font-body-lg text-body-lg leading-relaxed">
-          {onShiftCount} af {totalCarpenters} medarbejdere er i gang. {attentionSentence}
+          {loggedCount} af {totalCarpenters} medarbejdere har registreret timer i dag. {attentionSentence}
         </p>
       </div>
       <div className="flex gap-3 shrink-0">
         <div className="bg-white/15 rounded-xl px-5 py-3 text-center">
           <div className="font-headline-md text-headline-md font-bold">
-            {onShiftCount}/{totalCarpenters}
+            {loggedCount}/{totalCarpenters}
           </div>
-          <div className="font-label-md text-[10px] text-on-primary-fixed">PÅ ARBEJDE</div>
+          <div className="font-label-md text-[10px] text-on-primary-fixed">REGISTRERET I DAG</div>
         </div>
         <div className="bg-white/15 rounded-xl px-5 py-3 text-center">
           <div className="font-headline-md text-headline-md font-bold">{activeProjectsCount}</div>

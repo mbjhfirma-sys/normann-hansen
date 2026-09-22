@@ -17,7 +17,7 @@ const employees: Employee[] = [
     name: "Mads Jensen",
     avatarUrl: null,
     hiredYear: 2021,
-    status: "working",
+    status: "logged",
     currentProjectName: "Nyt tag",
     totalMinutes: 32 * 60,
     workedDays: [true, true, true, true, false],
@@ -27,7 +27,7 @@ const employees: Employee[] = [
     name: "Anders Larsen",
     avatarUrl: null,
     hiredYear: 2020,
-    status: "working",
+    status: "logged",
     currentProjectName: "Service",
     totalMinutes: 44 * 60,
     workedDays: [true, true, true, true, true],
@@ -47,7 +47,7 @@ const employees: Employee[] = [
 describe("EmployeeRoster", () => {
   it("computes the stat strip from real employee data", () => {
     render(<EmployeeRoster employees={employees} weeklyHoursTarget={40} />);
-    expect(screen.getByText("2")).toBeInTheDocument(); // working now
+    expect(screen.getByText("2")).toBeInTheDocument(); // logged today
     expect(screen.getByText("88 t")).toBeInTheDocument(); // total (32+44+12)
     expect(screen.getByText("29 t")).toBeInTheDocument(); // average (88/3 rounded)
     expect(screen.getByText("1")).toBeInTheDocument(); // over 40t
