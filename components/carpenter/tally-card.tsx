@@ -1,0 +1,253 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ui/toast";
+import { saveMyDayEntriesAction } from "@/app/(carpenter)/hjem/actions";
+
+type SavedEntry = { projectId: number | null; extraWorkCaseId: number | null; name: string; hours: number };
+type CatalogItem = { key: string; projectId: number | null; extraWorkCaseId: number | null; name: string; sub: string };
+type Row = CatalogItem & { hours: number };
+
+interface TallyCardProps {
+  status: "logged" | "not_started" | "absent";
+  savedEntries: SavedEntry[];
+  locked: boolean;
+  ownerName: string | null;
+  myProjects: { id: number; name: string }[];
+  openExtraWorkCases: { id: number; title: string; projectName: string }[];
+  defaultEntry: { projectId: number; hours: number } | null;
+}
+
+// Hand-styled to match the mockup's own button language, same reasoning as
+// components/carpenter/status-card.tsx documents for its own PRIMARY_BUTTON etc.
+const PRIMARY_BUTTON =
+  "bg-primary text-on-primary hover:opacity-90 rounded-lg h-14 font-label-md text-label-md flex items-center justify-center gap-2 transition-opacity shadow-sm disabled:opacity-50";
+
+function keyOf(projectId: number | null, extraWorkCaseId: number | null): string {
+  return extraWorkCaseId != null ? `extra:${extraWorkCaseId}` : `project:${projectId}`;
+}
+
+function formatHours(n: number): string {
+  return `${n.toFixed(1).replace(".", ",")}t`;
+}
+
+function toRow(entry: SavedEntry): Row {
+  return {
+    key: keyOf(entry.projectId, entry.extraWorkCaseId),
+    projectId: entry.projectId,
+    extraWorkCaseId: entry.extraWorkCaseId,
+    name: entry.name,
+    sub: entry.extraWorkCaseId != null ? "Ekstraopgave" : "Projekt",
+    hours: entry.hours,
+  };
+}
+
+export function TallyCard({ status, savedEntries, locked, ownerName, myProjects, openExtraWorkCases, defaultEntry }: TallyCardProps) {
+  const router = useRouter();
+  const { showToast } = useToast();
+  const [isPending, startTransition] = useTransition();
+
+  const catalog: CatalogItem[] = [
+    ...myProjects.map((p) => ({ key: keyOf(p.id, null), projectId: p.id, extraWorkCaseId: null, name: p.name, sub: "Projekt" })),
+    ...openExtraWorkCases.map((c) => ({
+      key: keyOf(null, c.id),
+      projectId: null,
+      extraWorkCaseId: c.id,
+      name: c.title,
+      sub: "Ekstraopgave",
+    })),
+  ];
+
+  function startingRows(): Row[] {
+    if (savedEntries.length > 0) return savedEntries.map(toRow);
+    if (defaultEntry) {
+      const project = myProjects.find((p) => p.id === defaultEntry.projectId);
+      if (project) return [toRow({ projectId: project.id, extraWorkCaseId: null, name: project.name, hours: defaultEntry.hours })];
+    }
+    return [];
+  }
+
+  const [savedRows, setSavedRows] = useState<Row[]>(savedEntries.map(toRow));
+  const [rows, setRows] = useState<Row[]>(startingRows);
+  const [editing, setEditing] = useState(savedEntries.length === 0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const availableCatalog = catalog.filter((c) => !rows.some((r) => r.key === c.key));
+  const total = rows.reduce((sum, r) => sum + r.hours, 0);
+  const canSave = total > 0;
+
+  function addItem(item: CatalogItem) {
+    setRows((prev) => [...prev, { ...item, hours: 1 }]);
+    setPickerOpen(false);
+  }
+
+  function removeItem(key: string) {
+    setRows((prev) => prev.filter((r) => r.key !== key));
+  }
+
+  function adjust(key: string, delta: number) {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, hours: Math.max(0, Math.round((r.hours + delta) * 10) / 10) } : r)));
+  }
+
+  function openForEdit() {
+    setRows(savedRows.length > 0 ? savedRows.map((r) => ({ ...r })) : startingRows());
+    setEditing(true);
+  }
+
+  function handleSave() {
+    const items = rows
+      .filter((r) => r.hours > 0)
+      .map((r) => (r.extraWorkCaseId != null ? { extraWorkCaseId: r.extraWorkCaseId, hours: r.hours } : { projectId: r.projectId!, hours: r.hours }));
+
+    startTransition(async () => {
+      try {
+        await saveMyDayEntriesAction(items);
+        setSavedRows(rows.filter((r) => r.hours > 0));
+        setEditing(false);
+        showToast("Timer gemt");
+        router.refresh();
+      } catch {
+        showToast("Kunne ikke gemme timer", "error");
+      }
+    });
+  }
+
+  if (locked) {
+    return (
+      <section className="bg-surface-container-lowest rounded-xl shadow-sm p-6 border border-surface-variant flex flex-col gap-3">
+        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer i dag</h2>
+        <div className="flex flex-col gap-2">
+          {savedRows.map((r) => (
+            <div key={r.key} className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2">
+              <span className="font-body-md text-body-md text-on-surface font-medium">{r.name}</span>
+              <span className="font-label-md text-label-md text-on-surface-variant font-semibold">{formatHours(r.hours)}</span>
+            </div>
+          ))}
+        </div>
+        <p className="font-label-md text-label-md text-on-surface-variant">
+          Timerne er godkendt af chefen{ownerName ? ` (${ownerName})` : ""} — kontakt dem hvis der er brug for en rettelse.
+        </p>
+      </section>
+    );
+  }
+
+  if (!editing) {
+    return (
+      <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-primary flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <span className="material-symbols-outlined text-primary">check_circle</span>
+          <div>
+            <p className="font-body-md text-body-md text-on-surface font-bold">Gemt: {formatHours(total)} i dag</p>
+            <p className="font-label-md text-label-md text-on-surface-variant">Timerne venter på godkendelse</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {savedRows.map((r) => (
+            <span key={r.key} className="bg-surface-container-low rounded-full px-2.5 py-1 font-label-md text-label-md text-on-surface font-medium">
+              {r.name} · {formatHours(r.hours)}
+            </span>
+          ))}
+        </div>
+        <button type="button" onClick={openForEdit} className="self-start font-label-md text-label-md text-primary font-bold underline">
+          Rediger timer
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-outline-variant flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer i dag</h2>
+        <span className="bg-primary text-on-primary font-label-md text-label-md font-bold rounded-full px-3 py-1">{formatHours(total)}</span>
+      </div>
+
+      {rows.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {rows.map((r) => (
+            <div key={r.key} className="flex items-center justify-between gap-2 bg-surface-container-low rounded-lg px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="font-body-md text-body-md text-on-surface font-semibold truncate">{r.name}</p>
+                <p className="font-label-md text-label-md text-on-surface-variant">{r.sub}</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => adjust(r.key, -0.5)}
+                  disabled={r.hours <= 0}
+                  aria-label="Færre timer"
+                  className="w-7 h-7 rounded-full border border-outline-variant text-on-surface-variant flex items-center justify-center font-bold disabled:opacity-40"
+                >
+                  −
+                </button>
+                <span className="min-w-[44px] text-center font-body-md text-body-md font-bold text-on-surface tabular-nums">{formatHours(r.hours)}</span>
+                <button
+                  type="button"
+                  onClick={() => adjust(r.key, 0.5)}
+                  aria-label="Flere timer"
+                  className="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeItem(r.key)}
+                  aria-label="Fjern"
+                  className="w-5 h-5 rounded-full text-on-surface-variant flex items-center justify-center ml-0.5"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pickerOpen ? (
+        <div className="border border-outline-variant rounded-lg overflow-hidden">
+          {availableCatalog.length > 0 ? (
+            availableCatalog.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => addItem(item)}
+                className="w-full flex items-center justify-between gap-2 bg-surface-container-lowest border-b border-surface-variant last:border-b-0 px-3 py-3 text-left"
+              >
+                <span>
+                  <span className="block font-body-md text-body-md text-on-surface font-semibold">{item.name}</span>
+                  <span className="block font-label-md text-label-md text-on-surface-variant">{item.sub}</span>
+                </span>
+                <span className="material-symbols-outlined text-primary">add_circle</span>
+              </button>
+            ))
+          ) : (
+            <p className="p-3.5 font-label-md text-label-md text-on-surface-variant text-center">
+              Alle dine projekter og opgaver er allerede tilføjet.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setPickerOpen(false)}
+            className="w-full bg-surface-container-low font-label-md text-label-md text-on-surface-variant font-bold py-2.5"
+          >
+            Luk
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          className="border border-dashed border-outline-variant rounded-lg py-3 font-label-md text-label-md text-on-surface-variant font-bold flex items-center justify-center gap-1.5"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          Vælg projekt eller opgave
+        </button>
+      )}
+
+      <button type="button" disabled={!canSave || isPending} onClick={handleSave} className={PRIMARY_BUTTON}>
+        Gem timer for i dag
+      </button>
+    </section>
+  );
+}
