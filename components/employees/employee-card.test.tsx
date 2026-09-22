@@ -8,7 +8,7 @@ function makeEmployee(overrides: Partial<Employee> = {}): Employee {
     name: "Mads Jensen",
     avatarUrl: null,
     hiredYear: 2021,
-    status: "working",
+    status: "logged",
     currentProjectName: "Nyt tag",
     totalMinutes: 1920,
     workedDays: [true, true, true, true, false],
@@ -21,7 +21,7 @@ describe("EmployeeCard", () => {
     render(<EmployeeCard employee={makeEmployee()} weeklyHoursTarget={40} />);
     expect(screen.getByText("Mads Jensen")).toBeInTheDocument();
     expect(screen.getByText("Tømrer · ansat 2021")).toBeInTheDocument();
-    expect(screen.getByText("Arbejder")).toBeInTheDocument();
+    expect(screen.getByText("Registreret")).toBeInTheDocument();
     expect(screen.getByText("Nyt tag")).toBeInTheDocument();
   });
 
