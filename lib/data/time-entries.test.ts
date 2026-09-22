@@ -4,6 +4,7 @@ import {
   deriveStatus,
   deriveDailyLogStatus,
   getMyDayStatus,
+  saveMyDayEntries,
   getTodayTeamStatus,
   getProjectHours,
   getTodayTotalMinutes,
@@ -163,6 +164,157 @@ describe("getMyDayStatus", () => {
 
     const result = await getMyDayStatus(carpenterSessionFor(carpenter.id));
     expect(result.locked).toBe(true);
+  });
+});
+
+describe("saveMyDayEntries", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+
+  afterEach(async () => {
+    assertTestDatabase();
+    for (const id of cleanupUsers) await db.delete(timeEntries).where(eq(timeEntries.userId, id));
+    for (const id of cleanupProjects.splice(0)) {
+      await deleteAllAssignmentsForProject(id);
+      await deleteTestProject(id);
+    }
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("inserts one row per submitted item, computing started/ended from a fixed anchor plus hours", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+
+    const status = await getMyDayStatus(session, today);
+    expect(status.entries).toEqual([{ projectId: project.id, extraWorkCaseId: null, name: project.name, hours: 4 }]);
+  });
+
+  it("rejects normal work against a project the carpenter is not assigned to", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await expect(saveMyDayEntries(session, today, [{ projectId: project.id, hours: 2 }])).rejects.toThrow("Not authorized");
+  });
+
+  it("derives the project from an extra-work case and marks it non-bonus-eligible", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Flyt dør" });
+
+    try {
+      await saveMyDayEntries(session, today, [{ extraWorkCaseId: workCase.id, hours: 3 }]);
+      const [row] = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+      expect(row.projectId).toBe(project.id);
+      expect(row.extraWorkCaseId).toBe(workCase.id);
+      expect(row.bonusEligible).toBe(false);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
+
+  it("updates an existing row's hours on a second save instead of duplicating it", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 6.5 }]);
+
+    const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(rows).toHaveLength(1);
+    expect((rows[0].endedAt!.getTime() - rows[0].startedAt.getTime()) / 3600000).toBe(6.5);
+  });
+
+  it("deletes a row for an item no longer present in the submitted list", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const projectA = await createTestProject({ name: "A" });
+    cleanupProjects.push(projectA.id);
+    const projectB = await createTestProject({ name: "B" });
+    cleanupProjects.push(projectB.id);
+    await db.insert(projectAssignments).values([
+      { projectId: projectA.id, userId: carpenter.id },
+      { projectId: projectB.id, userId: carpenter.id },
+    ]);
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [
+      { projectId: projectA.id, hours: 2 },
+      { projectId: projectB.id, hours: 3 },
+    ]);
+    await saveMyDayEntries(session, today, [{ projectId: projectA.id, hours: 2 }]);
+
+    const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].projectId).toBe(projectA.id);
+  });
+
+  it("refuses to change anything once a day's entries are approved", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+    const [row] = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    await db.update(timeEntries).set({ approvalStatus: "approved" }).where(eq(timeEntries.id, row.id));
+
+    await expect(saveMyDayEntries(session, today, [{ projectId: project.id, hours: 5 }])).rejects.toThrow(
+      "allerede godkendt"
+    );
+    const unchanged = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect((unchanged[0].endedAt!.getTime() - unchanged[0].startedAt.getTime()) / 3600000).toBe(4);
+  });
+
+  it("refuses to edit a date other than today", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const session = carpenterSessionFor(carpenter.id);
+
+    await expect(saveMyDayEntries(session, "2020-01-01", [])).rejects.toThrow("Kun dagens timer");
+  });
+
+  it("accepts an empty list, deleting every entry for the day", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+    await saveMyDayEntries(session, today, []);
+
+    const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(rows).toHaveLength(0);
   });
 });
 

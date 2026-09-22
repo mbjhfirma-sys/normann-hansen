@@ -126,6 +126,105 @@ export async function getMyDayStatus(session: AppSession, date?: string) {
   return { status, date: targetDate, entries, totalMinutesToday, locked, scheduledProjects };
 }
 
+export type DayEntryInput = { projectId?: number; extraWorkCaseId?: number; hours: number };
+
+function dayEntryKey(projectId: number | null, extraWorkCaseId: number | null): string {
+  return extraWorkCaseId != null ? `extra:${extraWorkCaseId}` : `project:${projectId}`;
+}
+
+/**
+ * Reconciles the caller's time_entries for `date` against `items`: updates
+ * matching rows' hours (by project or case), inserts new ones, deletes rows
+ * for items no longer present. This is the single function behind both the
+ * first save of the day and any later edit - calling it again with a
+ * different list just reconciles against whatever's already there.
+ */
+export async function saveMyDayEntries(session: AppSession, date: string, items: DayEntryInput[]): Promise<void> {
+  if (date !== copenhagenDateString(new Date())) {
+    throw new Error("Kun dagens timer kan redigeres");
+  }
+
+  const dayStart = copenhagenDateTimeToUTC(date, "00:00");
+  const dayEnd = copenhagenDateTimeToUTC(date, "23:59");
+  const existing = await db
+    .select()
+    .from(timeEntries)
+    .where(
+      and(
+        eq(timeEntries.userId, session.user.id),
+        eq(timeEntries.type, "work"),
+        gte(timeEntries.startedAt, dayStart),
+        lte(timeEntries.startedAt, dayEnd)
+      )
+    );
+
+  if (existing.some((e) => e.approvalStatus === "approved")) {
+    throw new Error("Dagens timer er allerede godkendt og kan ikke længere ændres");
+  }
+
+  const existingByKey = new Map(existing.map((e) => [dayEntryKey(e.projectId, e.extraWorkCaseId), e]));
+  const keptKeys = new Set<string>();
+
+  for (const item of items) {
+    if (item.hours <= 0) continue;
+
+    let resolvedProjectId: number;
+    let resolvedExtraWorkCaseId: number | null;
+    let bonusEligible: boolean;
+
+    if (item.extraWorkCaseId != null) {
+      const workCase = await getExtraWorkCaseById(item.extraWorkCaseId);
+      if (!workCase) throw new Error("Ekstraopgave findes ikke");
+      const allowed = await canLogExtraWork(session.user.id, workCase.projectId);
+      if (!allowed) throw new Error("Not authorized");
+      resolvedProjectId = workCase.projectId;
+      resolvedExtraWorkCaseId = workCase.id;
+      bonusEligible = false;
+    } else {
+      if (item.projectId == null) throw new Error("Projekt eller ekstraopgave er påkrævet");
+      const [assignment] = await db
+        .select()
+        .from(projectAssignments)
+        .where(and(eq(projectAssignments.projectId, item.projectId), eq(projectAssignments.userId, session.user.id)))
+        .limit(1);
+      if (!assignment) throw new Error("Not authorized");
+      resolvedProjectId = item.projectId;
+      resolvedExtraWorkCaseId = null;
+      bonusEligible = true;
+    }
+
+    const key = dayEntryKey(resolvedProjectId, resolvedExtraWorkCaseId);
+    keptKeys.add(key);
+    const startedAt = copenhagenDateTimeToUTC(date, "07:00");
+    const endedAt = new Date(startedAt.getTime() + item.hours * 3600000);
+    const existingRow = existingByKey.get(key);
+
+    if (existingRow) {
+      await db.update(timeEntries).set({ startedAt, endedAt }).where(eq(timeEntries.id, existingRow.id));
+    } else {
+      await db.insert(timeEntries).values({
+        userId: session.user.id,
+        projectId: resolvedProjectId,
+        type: "work",
+        startedAt,
+        endedAt,
+        extraWorkCaseId: resolvedExtraWorkCaseId,
+        bonusEligible,
+      });
+    }
+  }
+
+  const toDelete = existing.filter((e) => !keptKeys.has(dayEntryKey(e.projectId, e.extraWorkCaseId)));
+  if (toDelete.length > 0) {
+    await db.delete(timeEntries).where(
+      inArray(
+        timeEntries.id,
+        toDelete.map((e) => e.id)
+      )
+    );
+  }
+}
+
 function requireOwner(session: AppSession) {
   if (session.user.role !== "owner") {
     throw new Error("Not authorized");
