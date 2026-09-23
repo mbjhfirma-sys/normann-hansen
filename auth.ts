@@ -9,6 +9,7 @@ import { normalizeUsername } from "@/lib/username";
 import { registerLoginFailure, isLockedOut } from "@/lib/login-rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  trustHost: process.env.NODE_ENV === "development",
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   providers: [
@@ -37,10 +38,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
-        token.role = user.role;
+      }
+      // Re-read name/role from the DB on every request rather than only at
+      // sign-in, so a profile edit (e.g. changing your display name) shows
+      // up immediately instead of staying stale in the JWT until the next
+      // login. This app is small enough (~10 users) that the extra
+      // by-primary-key lookup per request is cheap.
+      if (token.id) {
+        const [dbUser] = await db
+          .select({ name: users.name, role: users.role })
+          .from(users)
+          .where(eq(users.id, Number(token.id)))
+          .limit(1);
+        if (dbUser) {
+          token.name = dbUser.name;
+          token.role = dbUser.role;
+        }
       }
       return token;
     },

@@ -40,6 +40,7 @@ interface CompanySettings {
 }
 interface OwnProfile {
   name: string;
+  username: string;
   email: string | null;
   phone: string | null;
 }

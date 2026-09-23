@@ -122,6 +122,47 @@ describe("own profile", () => {
       "E-mailadressen er allerede i brug"
     );
   });
+
+  it("changes the caller's own username, normalized to lowercase", async () => {
+    const owner = await createTestUser({ role: "owner", username: "old_username" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    const updated = await updateOwnProfile(session, { name: "X", email: owner.email!, username: "NewUsername" });
+    expect(updated.username).toBe("newusername");
+
+    const after = await getOwnProfile(session);
+    expect(after.username).toBe("newusername");
+  });
+
+  it("keeps the username unchanged when re-submitted as-is (case-insensitive)", async () => {
+    const owner = await createTestUser({ role: "owner", username: "same_name" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    const updated = await updateOwnProfile(session, { name: "X", email: owner.email!, username: "Same_Name" });
+    expect(updated.username).toBe("same_name");
+  });
+
+  it("rejects an invalid username", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    await expect(
+      updateOwnProfile(ownerSession(owner.id), { name: "X", email: owner.email!, username: "ab" })
+    ).rejects.toThrow("Ugyldigt brugernavn");
+  });
+
+  it("rejects changing the username to one already used by another user", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const other = await createTestUser({ role: "carpenter", username: "taken_username" });
+    cleanupUsers.push(other.id);
+
+    await expect(
+      updateOwnProfile(ownerSession(owner.id), { name: "X", email: owner.email!, username: "taken_username" })
+    ).rejects.toThrow("Brugernavnet er allerede i brug");
+  });
 });
 
 describe("updatePassword", () => {

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { companySettings, users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { normalizeUsername, isValidUsername } from "@/lib/username";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -77,16 +78,32 @@ export async function getOwnProfile(session: AppSession) {
   return user;
 }
 
-export async function updateOwnProfile(session: AppSession, data: { name: string; email: string; phone?: string }) {
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, data.email)).limit(1);
-  if (existing && existing.id !== session.user.id) {
+export async function updateOwnProfile(
+  session: AppSession,
+  data: { name: string; email: string; phone?: string; username?: string }
+) {
+  const [existingEmail] = await db.select({ id: users.id }).from(users).where(eq(users.email, data.email)).limit(1);
+  if (existingEmail && existingEmail.id !== session.user.id) {
     throw new Error("E-mailadressen er allerede i brug");
   }
+
+  let username: string | undefined;
+  if (data.username !== undefined) {
+    username = normalizeUsername(data.username);
+    if (!isValidUsername(username)) {
+      throw new Error("Ugyldigt brugernavn (mindst 3 tegn, kun små bogstaver, tal og understreg)");
+    }
+    const [existingUsername] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
+    if (existingUsername && existingUsername.id !== session.user.id) {
+      throw new Error("Brugernavnet er allerede i brug");
+    }
+  }
+
   const [updated] = await db
     .update(users)
-    .set({ name: data.name, email: data.email, phone: data.phone })
+    .set({ name: data.name, email: data.email, phone: data.phone, ...(username !== undefined ? { username } : {}) })
     .where(eq(users.id, session.user.id))
-    .returning({ id: users.id, name: users.name, email: users.email, phone: users.phone });
+    .returning({ id: users.id, name: users.name, username: users.username, email: users.email, phone: users.phone });
   return updated;
 }
 

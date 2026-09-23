@@ -32,6 +32,7 @@ export function parseWorkHoursInput(formData: FormData) {
 
 export const ownProfileSchema = z.object({
   name: z.string().min(1, "Navn er påkrævet"),
+  username: z.string().min(1, "Brugernavn er påkrævet"),
   email: z.string().email("Ugyldig e-mailadresse"),
   phone: optionalText(),
 });
@@ -39,6 +40,7 @@ export const ownProfileSchema = z.object({
 export function parseOwnProfileInput(formData: FormData) {
   return ownProfileSchema.safeParse({
     name: formData.get("name"),
+    username: formData.get("username"),
     email: formData.get("email"),
     phone: formData.get("phone"),
   });
