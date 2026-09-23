@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { WeatherIcon } from "@/components/weather-icon";
@@ -62,6 +63,7 @@ export function WeekGrid({
   const [filter, setFilter] = useState<Filter>("all");
   const [copying, setCopying] = useState(false);
   const { showToast } = useToast();
+  const router = useRouter();
   const dates = weekdayDates(weekStart);
 
   const forecastByDate = new Map(forecast.map((f) => [f.date, f]));
@@ -103,10 +105,12 @@ export function WeekGrid({
   function handleDrop(entryId: number, userId: number, date: string) {
     const previous = entries;
     setEntries((prev) => applyMove(prev, entryId, { userId, date }));
-    moveScheduleEntryAction(entryId, { userId, date }).catch(() => {
-      setEntries(previous);
-      showToast("Kunne ikke flytte vagten", "error");
-    });
+    moveScheduleEntryAction(entryId, { userId, date })
+      .then(() => router.refresh())
+      .catch(() => {
+        setEntries(previous);
+        showToast("Kunne ikke flytte vagten", "error");
+      });
   }
 
   async function handleCopyPreviousWeek() {
@@ -116,6 +120,7 @@ export function WeekGrid({
       if (created.length > 0) {
         setEntries((prev) => [...prev, ...created]);
         showToast(`${created.length} vagt${created.length === 1 ? "" : "er"} kopieret fra sidste uge`);
+        router.refresh();
       } else {
         showToast("Ingen nye vagter at kopiere");
       }
@@ -324,10 +329,12 @@ export function WeekGrid({
           onSaved={(updated) => {
             setEntries((prev) => (prev.some((e) => e.id === updated.id) ? prev.map((e) => (e.id === updated.id ? updated : e)) : [...prev, updated]));
             setDialogState(null);
+            router.refresh();
           }}
           onDeleted={(entryId) => {
             setEntries((prev) => prev.filter((e) => e.id !== entryId));
             setDialogState(null);
+            router.refresh();
           }}
         />
       )}

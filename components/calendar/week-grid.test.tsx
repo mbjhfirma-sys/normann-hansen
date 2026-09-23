@@ -1,18 +1,32 @@
 // components/calendar/week-grid.test.tsx
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { WeekGrid } from "./week-grid";
 
+const createScheduleEntryAction = vi.fn();
+const moveScheduleEntryAction = vi.fn();
+const deleteScheduleEntryAction = vi.fn();
+const copyPreviousWeekAction = vi.fn().mockResolvedValue({ created: [] });
 vi.mock("@/app/(owner)/kalender/actions", () => ({
-  createScheduleEntryAction: vi.fn(),
-  moveScheduleEntryAction: vi.fn(),
-  deleteScheduleEntryAction: vi.fn(),
-  copyPreviousWeekAction: vi.fn().mockResolvedValue({ created: [] }),
+  createScheduleEntryAction: (...args: unknown[]) => createScheduleEntryAction(...args),
+  moveScheduleEntryAction: (...args: unknown[]) => moveScheduleEntryAction(...args),
+  deleteScheduleEntryAction: (...args: unknown[]) => deleteScheduleEntryAction(...args),
+  copyPreviousWeekAction: (...args: unknown[]) => copyPreviousWeekAction(...args),
+}));
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
 }));
 
 vi.mock("@/components/ui/toast", () => ({
   useToast: vi.fn().mockReturnValue({ showToast: vi.fn() }),
 }));
+
+afterEach(() => {
+  vi.clearAllMocks();
+  copyPreviousWeekAction.mockResolvedValue({ created: [] });
+});
 
 const carpenters = [
   { id: 1, name: "Mads Jensen" },
@@ -106,5 +120,53 @@ describe("WeekGrid", () => {
   it("shows the capacity panel with a hint line per carpenter", () => {
     renderGrid();
     expect(screen.getByText("Ugens kapacitet")).toBeInTheDocument();
+  });
+
+  it("refreshes the page after deleting an entry, so the activity log picks up the change", async () => {
+    deleteScheduleEntryAction.mockResolvedValue(undefined);
+    renderGrid();
+    fireEvent.click(within(screen.getByRole("table")).getByText("Nyt tag"));
+    fireEvent.click(screen.getByText("Fjern"));
+    await waitFor(() => expect(deleteScheduleEntryAction).toHaveBeenCalledWith(1));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("refreshes the page after creating an entry, so the activity log picks up the change", async () => {
+    createScheduleEntryAction.mockResolvedValue({
+      id: 2,
+      projectId: 10,
+      projectName: "Nyt tag",
+      userId: 2,
+      userName: "Peter Hansen",
+      date: "2026-09-07",
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+    renderGrid();
+    fireEvent.click(screen.getByText("Planlæg arbejde"));
+    fireEvent.click(screen.getByText("Gem"));
+    await waitFor(() => expect(createScheduleEntryAction).toHaveBeenCalled());
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("refreshes the page after copying the previous week", async () => {
+    copyPreviousWeekAction.mockResolvedValue({
+      created: [
+        {
+          id: 3,
+          projectId: 10,
+          projectName: "Nyt tag",
+          userId: 2,
+          userName: "Peter Hansen",
+          date: "2026-09-08",
+          startTime: "07:00",
+          endTime: "15:00",
+        },
+      ],
+    });
+    renderGrid();
+    fireEvent.click(screen.getByText("Kopiér forrige uge"));
+    await waitFor(() => expect(copyPreviousWeekAction).toHaveBeenCalled());
+    expect(refresh).toHaveBeenCalled();
   });
 });
