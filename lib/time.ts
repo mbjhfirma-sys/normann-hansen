@@ -64,14 +64,14 @@ export function copenhagenGreeting(date: Date): string {
   return "Godnat";
 }
 
-/** "09:41" for today, "i går" for yesterday, otherwise the plain "YYYY-MM-DD". */
+/** "09:41" for today, "i går" for yesterday, otherwise a formatted day label like "Søn, 6. Sep". */
 export function formatRelativeCopenhagen(date: Date): string {
   const today = copenhagenDateString(new Date());
   const day = copenhagenDateString(date);
   if (day === today) return formatCopenhagenTime(date);
   const yesterday = copenhagenDateString(new Date(Date.now() - 24 * 60 * 60 * 1000));
   if (day === yesterday) return "i går";
-  return day;
+  return formatCopenhagenDayLabel(date);
 }
 
 const NOTIFICATION_WEEKDAY_FORMAT = new Intl.DateTimeFormat("da-DK", { weekday: "long", timeZone: "Europe/Copenhagen" });

@@ -182,6 +182,34 @@ describe("getEmployeeWeekHours", () => {
       getEmployeeWeekHours(carpenterSession(carpenter.id), carpenter.id, "2026-09-07")
     ).rejects.toThrow("Not authorized");
   });
+
+  it("counts an entry started just after Copenhagen midnight on the week's first day, even though that instant is still the previous day in UTC", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07"; // a Monday, during CEST (UTC+2)
+    // 2026-09-07T00:30 Copenhagen time == 2026-09-06T22:30 UTC.
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-06T22:30:00Z"),
+        endedAt: new Date("2026-09-06T23:00:00Z"),
+      })
+      .returning();
+    cleanupEntries.push(entry.id);
+
+    const result = await getEmployeeWeekHours(ownerSession(owner.id), carpenter.id, weekStart);
+    expect(result.days[0].label).toBe("Mandag");
+    expect(result.days[0].totalMinutes).toBe(30);
+    expect(result.totalMinutes).toBe(30);
+  });
 });
 
 describe("getMyWeekHours", () => {

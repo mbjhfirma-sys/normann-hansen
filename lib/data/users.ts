@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { normalizeUsername, isValidUsername } from "@/lib/username";
+import { copenhagenDateTimeToUTC, copenhagenDateString } from "@/lib/time";
+import { addWeeks, weekdayDates } from "@/lib/calendar-week";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -78,9 +80,13 @@ export async function getCarpenter(session: AppSession, userId: number) {
 const WEEKDAY_LABELS = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag"];
 
 async function computeWeekHours(userId: number, weekStart: string) {
-  const start = new Date(weekStart + "T00:00:00Z");
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 7);
+  // weekStart is a Copenhagen-local calendar date (see lib/calendar-week.ts
+  // getMondayOf) - resolving the query window via copenhagenDateTimeToUTC
+  // (rather than treating the string as UTC midnight) keeps entries logged
+  // in the hour or two around each day/week boundary attributed to the
+  // correct Copenhagen day, matching the convention in lib/time.ts.
+  const start = copenhagenDateTimeToUTC(weekStart, "00:00");
+  const end = copenhagenDateTimeToUTC(addWeeks(weekStart, 1), "00:00");
 
   const rows = await db
     .select({ startedAt: timeEntries.startedAt, endedAt: timeEntries.endedAt })
@@ -94,15 +100,15 @@ async function computeWeekHours(userId: number, weekStart: string) {
       )
     );
 
-  const byDay = [0, 0, 0, 0, 0, 0, 0];
+  const byDate = new Map<string, number>();
   for (const row of rows) {
     if (!row.endedAt) continue;
-    const dayIndex = Math.floor((row.startedAt.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
-    if (dayIndex < 0 || dayIndex > 6) continue;
-    byDay[dayIndex] += (row.endedAt.getTime() - row.startedAt.getTime()) / 60000;
+    const dateStr = copenhagenDateString(row.startedAt);
+    byDate.set(dateStr, (byDate.get(dateStr) ?? 0) + (row.endedAt.getTime() - row.startedAt.getTime()) / 60000);
   }
 
-  const days = WEEKDAY_LABELS.map((label, i) => ({ label, totalMinutes: byDay[i] }));
+  const dates = weekdayDates(weekStart);
+  const days = WEEKDAY_LABELS.map((label, i) => ({ label, totalMinutes: byDate.get(dates[i]) ?? 0 }));
   const totalMinutes = days.reduce((sum, d) => sum + d.totalMinutes, 0);
   return { days, totalMinutes };
 }

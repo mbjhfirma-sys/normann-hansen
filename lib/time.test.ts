@@ -6,6 +6,7 @@ import {
   formatCopenhagenDayLabel,
   copenhagenGreeting,
   copenhagenDateTimeToUTC,
+  formatRelativeCopenhagen,
 } from "./time";
 
 // Copenhagen is CET (UTC+1) in winter and CEST (UTC+2) during summer DST.
@@ -63,6 +64,14 @@ describe("formatCopenhagenDayLabel", () => {
 
   it("formats a Thursday in January", () => {
     expect(formatCopenhagenDayLabel(new Date("2026-01-15T10:00:00Z"))).toBe("Tors, 15. Jan");
+  });
+});
+
+describe("formatRelativeCopenhagen", () => {
+  it("falls back to a formatted Danish day label, not a raw ISO date string, for anything older than yesterday", () => {
+    const result = formatRelativeCopenhagen(new Date("2026-09-06T10:00:00Z"));
+    expect(result).toBe(formatCopenhagenDayLabel(new Date("2026-09-06T10:00:00Z")));
+    expect(result).not.toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
 
