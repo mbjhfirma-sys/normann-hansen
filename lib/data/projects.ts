@@ -11,7 +11,8 @@ import {
   projectNotes,
   scheduleEntries,
 } from "@/db/schema";
-import { copenhagenDateString } from "@/lib/time";
+import { copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
+import { addWeeks } from "@/lib/calendar-week";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -174,9 +175,12 @@ function mergeTeam(a: { id: number; name: string }[], b: { id: number; name: str
  */
 export async function getProjectsOverview(session: AppSession, weekStart: string): Promise<ProjectOverviewRow[]> {
   requireOwner(session);
-  const weekEnd = new Date(weekStart + "T00:00:00Z");
-  weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
-  const weekEndStr = weekEnd.toISOString().slice(0, 10);
+  // weekStart is a Copenhagen-local calendar date - resolving the query
+  // window via copenhagenDateTimeToUTC (rather than treating the string as
+  // UTC midnight) keeps entries near the week boundary attributed to the
+  // correct Copenhagen day, matching the convention in lib/time.ts.
+  const weekStartUTC = copenhagenDateTimeToUTC(weekStart, "00:00");
+  const weekEndUTC = copenhagenDateTimeToUTC(addWeeks(weekStart, 1), "00:00");
 
   const [baseRows, teamRows, hourRows, photoRows, docRows, noteRows] = await Promise.all([
     db
@@ -209,8 +213,8 @@ export async function getProjectsOverview(session: AppSession, weekStart: string
       .where(
         and(
           eq(timeEntries.type, "work"),
-          gte(timeEntries.startedAt, new Date(weekStart + "T00:00:00Z")),
-          lt(timeEntries.startedAt, new Date(weekEndStr + "T00:00:00Z"))
+          gte(timeEntries.startedAt, weekStartUTC),
+          lt(timeEntries.startedAt, weekEndUTC)
         )
       )
       .groupBy(timeEntries.projectId),
@@ -498,6 +502,36 @@ export async function updateProjectStatus(
 ) {
   requireOwner(session);
   const [updated] = await db.update(projects).set({ status }).where(eq(projects.id, projectId)).returning();
+  if (!updated) throw new Error("Project not found");
+  return updated;
+}
+
+export async function updateProject(
+  session: AppSession,
+  projectId: number,
+  data: {
+    name: string;
+    address: string;
+    description?: string;
+    startDate?: string;
+    endDate?: string;
+  }
+) {
+  requireOwner(session);
+
+  if (!data.address.trim()) throw new Error("Adresse er påkrævet");
+
+  const [updated] = await db
+    .update(projects)
+    .set({
+      name: data.name,
+      address: data.address,
+      description: data.description,
+      startDate: data.startDate,
+      endDate: data.endDate,
+    })
+    .where(eq(projects.id, projectId))
+    .returning();
   if (!updated) throw new Error("Project not found");
   return updated;
 }

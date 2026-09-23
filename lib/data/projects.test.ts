@@ -24,6 +24,7 @@ import {
   getProjectsOverview,
   getProjectActivity,
   updateProjectStatus,
+  updateProject,
   deleteProject,
 } from "./projects";
 import { createExtraWorkCase } from "./extra-work";
@@ -277,6 +278,36 @@ describe("getProjectsOverview", () => {
     await expect(getProjectsOverview(sessionFor(carpenter), "2026-09-07")).rejects.toThrow("Not authorized");
   });
 
+  it("counts an entry started just after Copenhagen midnight on the week's first day, even though that instant is still the previous day in UTC", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ name: "Midnight Boundary Project" });
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07"; // a Monday, during CEST (UTC+2)
+    // 2026-09-07T00:30 Copenhagen time == 2026-09-06T22:30 UTC.
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-06T22:30:00Z"),
+        endedAt: new Date("2026-09-06T23:00:00Z"),
+      })
+      .returning();
+
+    try {
+      const rows = await getProjectsOverview(sessionFor(owner), weekStart);
+      const row = rows.find((r) => r.id === project.id)!;
+      expect(row.weekMinutes).toBe(30);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+    }
+  });
+
   it("rolls a Blok's hours all the way up into its top-level project's total (not just its direct Etape)", async () => {
     const owner = await createTestUser({ role: "owner" });
     cleanupUsers.push(owner.id);
@@ -387,6 +418,40 @@ describe("updateProjectStatus", () => {
 
     await expect(updateProjectStatus(sessionFor(carpenter), project.id, "planned")).rejects.toThrow("Not authorized");
     await expect(updateProjectStatus(sessionFor(owner), 999999, "planned")).rejects.toThrow("Project not found");
+  });
+});
+
+describe("updateProject", () => {
+  it("lets the owner change name, address, description and dates, rejects a carpenter, and rejects an unknown project", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ name: "Old Name", address: "Old Address 1" });
+    cleanupProjects.push(project.id);
+
+    const updated = await updateProject(sessionFor(owner), project.id, {
+      name: "New Name",
+      address: "New Address 2",
+      description: "New description",
+      startDate: "2026-01-01",
+      endDate: "2026-06-30",
+    });
+    expect(updated.name).toBe("New Name");
+    expect(updated.address).toBe("New Address 2");
+    expect(updated.description).toBe("New description");
+    expect(updated.startDate).toBe("2026-01-01");
+    expect(updated.endDate).toBe("2026-06-30");
+
+    await expect(
+      updateProject(sessionFor(carpenter), project.id, { name: "Hacked", address: "Nope" })
+    ).rejects.toThrow("Not authorized");
+    await expect(
+      updateProject(sessionFor(owner), 999999, { name: "Nope", address: "Nope" })
+    ).rejects.toThrow("Project not found");
+    await expect(
+      updateProject(sessionFor(owner), project.id, { name: "New Name", address: "" })
+    ).rejects.toThrow("Adresse er påkrævet");
   });
 });
 

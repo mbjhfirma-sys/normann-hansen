@@ -5,6 +5,7 @@ import { getProjectDetail } from "@/lib/data/projects";
 import { Badge } from "@/components/ui/badge";
 import { ProjectTabs } from "@/components/projects/project-tabs";
 import { ProjectActionsMenu } from "@/components/projects/project-actions-menu";
+import { EditProjectDialog } from "@/components/projects/edit-project-dialog";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -52,7 +53,17 @@ export default async function ProjectDetailLayout({
             {STATUS_LABELS[project.status]}
           </Badge>
         </div>
-        <ProjectActionsMenu projectId={projectId} status={project.status} />
+        <div className="flex items-center gap-2">
+          <EditProjectDialog
+            projectId={projectId}
+            name={project.name}
+            address={project.address}
+            description={project.description}
+            startDate={project.startDate}
+            endDate={project.endDate}
+          />
+          <ProjectActionsMenu projectId={projectId} status={project.status} />
+        </div>
       </div>
       <ProjectTabs projectId={projectId} />
       {children}

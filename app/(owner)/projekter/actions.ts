@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwnerSession } from "@/lib/data/session";
-import { createProject, updateProjectStatus, deleteProject } from "@/lib/data/projects";
+import { createProject, updateProject, updateProjectStatus, deleteProject } from "@/lib/data/projects";
 import {
   createExtraWorkCase,
   updateExtraWorkCaseStatus,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/data/extra-work";
 import {
   parseCreateProjectInput,
+  parseUpdateProjectInput,
   parseProjectStatusInput,
   parseCreateExtraWorkCaseInput,
   parseUpdateExtraWorkCaseInput,
@@ -36,6 +37,23 @@ export async function createProjectAction(formData: FormData): Promise<CreatePro
 }
 
 export type ProjectActionResult = { error?: string };
+
+export async function updateProjectAction(projectId: number, formData: FormData): Promise<ProjectActionResult> {
+  const parsed = parseUpdateProjectInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  try {
+    await updateProject(session, projectId, parsed.data);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke opdatere projekt" };
+  }
+  revalidatePath("/projekter");
+  revalidatePath(`/projekter/${projectId}`);
+  return {};
+}
 
 export async function updateProjectStatusAction(projectId: number, formData: FormData): Promise<ProjectActionResult> {
   const parsed = parseProjectStatusInput(formData);
