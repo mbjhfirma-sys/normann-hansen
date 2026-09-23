@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
-import { updateTimeEntry, createTimeEntry, approveTimeEntries } from "@/lib/data/time-entries";
+import { updateTimeEntry, createTimeEntry, deleteTimeEntry, approveTimeEntries } from "@/lib/data/time-entries";
 
 export async function updateTimeEntryAction(
   entryId: number,
@@ -23,6 +23,12 @@ export async function createTimeEntryAction(data: {
 }) {
   const session = await requireOwnerSession();
   await createTimeEntry(session, data);
+  revalidatePath("/timer");
+}
+
+export async function deleteTimeEntryAction(entryId: number) {
+  const session = await requireOwnerSession();
+  await deleteTimeEntry(session, entryId);
   revalidatePath("/timer");
 }
 

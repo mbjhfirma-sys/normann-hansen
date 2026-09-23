@@ -5,6 +5,7 @@ import { timeEntries, timeEntryActivity, projectAssignments, projects, users, sc
 import type { AppSession } from "./session";
 import { canLogExtraWork, getExtraWorkCaseById } from "./extra-work";
 import { copenhagenMinutesSinceMidnight, copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
+import { addWeeks } from "@/lib/calendar-week";
 
 export type DailyLogStatus = "logged" | "not_started" | "absent";
 
@@ -264,9 +265,12 @@ export async function getProjectHours(session: AppSession, projectId: number, we
   const conditions = [eq(timeEntries.projectId, projectId), eq(timeEntries.type, "work")];
   let windowEnd: Date | undefined;
   if (weekStart) {
-    const start = new Date(weekStart + "T00:00:00Z");
-    windowEnd = new Date(start);
-    windowEnd.setUTCDate(windowEnd.getUTCDate() + 7);
+    // weekStart is a Copenhagen-local calendar date - resolving the query
+    // window via copenhagenDateTimeToUTC (rather than treating the string as
+    // UTC midnight) keeps entries near the week boundary attributed to the
+    // correct Copenhagen day, matching the convention in lib/time.ts.
+    const start = copenhagenDateTimeToUTC(weekStart, "00:00");
+    windowEnd = copenhagenDateTimeToUTC(addWeeks(weekStart, 1), "00:00");
     conditions.push(gte(timeEntries.startedAt, start), lt(timeEntries.startedAt, windowEnd));
   }
 
@@ -276,12 +280,19 @@ export async function getProjectHours(session: AppSession, projectId: number, we
       userName: users.name,
       startedAt: timeEntries.startedAt,
       endedAt: timeEntries.endedAt,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
     })
     .from(timeEntries)
     .innerJoin(users, eq(timeEntries.userId, users.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
     .where(and(...conditions));
 
   const byUser = new Map<number, { userId: number; userName: string; totalMinutes: number }>();
+  const byCategory = new Map<
+    string,
+    { key: string; label: string; totalMinutes: number; byUser: Map<number, { userId: number; userName: string; totalMinutes: number }> }
+  >();
   const now = new Date();
   let cutoff = now;
   if (windowEnd && windowEnd < now) {
@@ -290,17 +301,39 @@ export async function getProjectHours(session: AppSession, projectId: number, we
   for (const row of rows) {
     const endTime = row.endedAt || cutoff;
     const minutes = (endTime.getTime() - row.startedAt.getTime()) / 60000;
+
     const existing = byUser.get(row.userId);
     if (existing) {
       existing.totalMinutes += minutes;
     } else {
       byUser.set(row.userId, { userId: row.userId, userName: row.userName, totalMinutes: minutes });
     }
+
+    const categoryKey = row.extraWorkCaseId != null ? `extra:${row.extraWorkCaseId}` : "normal";
+    const categoryLabel = row.extraWorkCaseId != null ? (row.extraWorkCaseTitle ?? "") : "Almindeligt arbejde";
+    let category = byCategory.get(categoryKey);
+    if (!category) {
+      category = { key: categoryKey, label: categoryLabel, totalMinutes: 0, byUser: new Map() };
+      byCategory.set(categoryKey, category);
+    }
+    category.totalMinutes += minutes;
+    const categoryUser = category.byUser.get(row.userId);
+    if (categoryUser) {
+      categoryUser.totalMinutes += minutes;
+    } else {
+      category.byUser.set(row.userId, { userId: row.userId, userName: row.userName, totalMinutes: minutes });
+    }
   }
 
   const entries = [...byUser.values()];
   const totalMinutes = entries.reduce((sum, e) => sum + e.totalMinutes, 0);
-  return { entries, totalMinutes };
+  const categories = [...byCategory.values()].map((c) => ({
+    key: c.key,
+    label: c.label,
+    totalMinutes: c.totalMinutes,
+    entries: [...c.byUser.values()],
+  }));
+  return { entries, totalMinutes, categories };
 }
 
 function yesterdayDate(): string {
@@ -351,7 +384,7 @@ export async function getMissingRegistrations(session: AppSession) {
 
 function logTimeEntryActivity(
   session: AppSession,
-  action: "created" | "updated" | "approved",
+  action: "created" | "updated" | "approved" | "deleted",
   entry: { userId: number; projectId: number; startedAt: Date }
 ) {
   return db.insert(timeEntryActivity).values({
@@ -387,6 +420,7 @@ export async function updateTimeEntry(
   requireOwner(session);
   const startedAt = copenhagenDateTimeToUTC(changes.date, changes.startTime);
   const endedAt = copenhagenDateTimeToUTC(changes.date, changes.endTime);
+  if (endedAt <= startedAt) throw new Error("Sluttidspunkt skal være efter starttidspunkt");
 
   const classification =
     changes.extraWorkCaseId !== undefined ? await resolveExtraWork(changes.extraWorkCaseId) : {};
@@ -398,6 +432,14 @@ export async function updateTimeEntry(
     .returning();
   if (!entry) throw new Error("Time entry not found");
   await logTimeEntryActivity(session, "updated", entry);
+  return entry;
+}
+
+export async function deleteTimeEntry(session: AppSession, entryId: number) {
+  requireOwner(session);
+  const [entry] = await db.delete(timeEntries).where(eq(timeEntries.id, entryId)).returning();
+  if (!entry) throw new Error("Time entry not found");
+  await logTimeEntryActivity(session, "deleted", entry);
   return entry;
 }
 
@@ -420,6 +462,8 @@ export async function createTimeEntry(
   };
   const startedAt = copenhagenDateTimeToUTC(data.date, data.startTime);
   const endedAt = copenhagenDateTimeToUTC(data.date, data.endTime);
+  if (endedAt <= startedAt) throw new Error("Sluttidspunkt skal være efter starttidspunkt");
+
   const [entry] = await db
     .insert(timeEntries)
     .values({ userId: data.userId, projectId, type: "work", startedAt, endedAt, activity: data.activity, extraWorkCaseId, bonusEligible })

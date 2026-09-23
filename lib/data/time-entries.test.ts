@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   deriveDailyLogStatus,
@@ -11,6 +11,7 @@ import {
   listWeekTimeEntriesForReview,
   updateTimeEntry,
   createTimeEntry,
+  deleteTimeEntry,
   approveTimeEntries,
   getRecentTimeEntryActivity,
 } from "./time-entries";
@@ -378,6 +379,74 @@ describe("saveMyDayEntries → owner-facing reads", () => {
       await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
     }
   });
+
+  it("getProjectHours also groups hours into a normal-work category and one category per ekstraopgave", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenterA = await createTestUser({ role: "carpenter", name: "Mads Jensen" });
+    cleanupUsers.push(carpenterA.id);
+    const carpenterB = await createTestUser({ role: "carpenter", name: "Peter Hansen" });
+    cleanupUsers.push(carpenterB.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values([
+      { projectId: project.id, userId: carpenterA.id },
+      { projectId: project.id, userId: carpenterB.id },
+    ]);
+    const today = copenhagenDateString(new Date());
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Flyt døråbning" });
+
+    try {
+      await saveMyDayEntries(carpenterSessionFor(carpenterA.id), today, [{ projectId: project.id, hours: 4 }]);
+      await saveMyDayEntries(carpenterSessionFor(carpenterB.id), today, [{ extraWorkCaseId: workCase.id, hours: 2 }]);
+
+      const hours = await getProjectHours(ownerSession(owner.id), project.id);
+      expect(hours.categories).toHaveLength(2);
+
+      const normal = hours.categories.find((c) => c.key === "normal");
+      expect(normal?.label).toBe("Almindeligt arbejde");
+      expect(normal?.totalMinutes).toBe(240);
+      expect(normal?.entries.find((e) => e.userId === carpenterA.id)?.totalMinutes).toBe(240);
+
+      const extra = hours.categories.find((c) => c.key === `extra:${workCase.id}`);
+      expect(extra?.label).toBe("Flyt døråbning");
+      expect(extra?.totalMinutes).toBe(120);
+      expect(extra?.entries.find((e) => e.userId === carpenterB.id)?.totalMinutes).toBe(120);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenterA.id));
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenterB.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
+
+  it("getProjectHours, when scoped to a week, counts an entry started just after Copenhagen midnight on the week's first day, even though that instant is still the previous day in UTC", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07"; // a Monday, during CEST (UTC+2)
+    // 2026-09-07T00:30 Copenhagen time == 2026-09-06T22:30 UTC.
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-06T22:30:00Z"),
+        endedAt: new Date("2026-09-06T23:00:00Z"),
+      })
+      .returning();
+
+    try {
+      const hours = await getProjectHours(ownerSession(owner.id), project.id, weekStart);
+      expect(hours.totalMinutes).toBe(30);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+    }
+  });
 });
 
 describe("getTodayTeamStatus", () => {
@@ -392,29 +461,38 @@ describe("getTodayTeamStatus", () => {
   });
 
   it("shows a carpenter with a saved entry as logged", async () => {
-    const owner = await createTestUser({ role: "owner" });
-    cleanupUsers.push(owner.id);
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
+    // Freeze "now" to a safe mid-day instant: "4 hours ago" from real time
+    // can cross the Copenhagen midnight boundary depending on when this
+    // suite happens to run, which would make this test flake near midnight.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T12:00:00Z"));
+    try {
+      const owner = await createTestUser({ role: "owner" });
+      cleanupUsers.push(owner.id);
+      const carpenter = await createTestUser({ role: "carpenter" });
+      cleanupUsers.push(carpenter.id);
+      const project = await createTestProject();
+      cleanupProjects.push(project.id);
 
-    const startedAt = new Date();
-    startedAt.setHours(startedAt.getHours() - 4);
-    const endedAt = new Date();
-    const [entry] = await db
-      .insert(timeEntries)
-      .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt })
-      .returning();
+      const startedAt = new Date();
+      startedAt.setHours(startedAt.getHours() - 4);
+      const endedAt = new Date();
+      const [entry] = await db
+        .insert(timeEntries)
+        .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt })
+        .returning();
 
-    const teamStatus = await getTodayTeamStatus(ownerSession(owner.id));
-    const row = teamStatus.find((s) => s.user.id === carpenter.id);
-    expect(row?.status).toBe("logged");
-    expect(row?.currentProjectName).toBe(project.name);
+      const teamStatus = await getTodayTeamStatus(ownerSession(owner.id));
+      const row = teamStatus.find((s) => s.user.id === carpenter.id);
+      expect(row?.status).toBe("logged");
+      expect(row?.currentProjectName).toBe(project.name);
 
-    const hours = await getProjectHours(ownerSession(owner.id), project.id);
-    const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
-    expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(239);
+      const hours = await getProjectHours(ownerSession(owner.id), project.id);
+      const carpenterHours = hours.entries.find((h) => h.userId === carpenter.id);
+      expect(carpenterHours?.totalMinutes).toBeGreaterThanOrEqual(239);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows a carpenter with nothing logged and no schedule as not_started", async () => {
@@ -442,19 +520,28 @@ describe("getTodayTotalMinutes", () => {
   });
 
   it("sums minutes across today's entries, treating an open entry as ongoing", async () => {
-    const owner = await createTestUser({ role: "owner" });
-    cleanupUsers.push(owner.id);
-    const carpenter = await createTestUser({ role: "carpenter" });
-    cleanupUsers.push(carpenter.id);
-    const project = await createTestProject();
-    cleanupProjects.push(project.id);
+    // Freeze "now" to a safe mid-day instant: "2 hours ago" from real time
+    // can cross the Copenhagen midnight boundary depending on when this
+    // suite happens to run, which would make this test flake near midnight.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T12:00:00Z"));
+    try {
+      const owner = await createTestUser({ role: "owner" });
+      cleanupUsers.push(owner.id);
+      const carpenter = await createTestUser({ role: "carpenter" });
+      cleanupUsers.push(carpenter.id);
+      const project = await createTestProject();
+      cleanupProjects.push(project.id);
 
-    const startedAt = new Date();
-    startedAt.setHours(startedAt.getHours() - 2);
-    await db.insert(timeEntries).values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt });
+      const startedAt = new Date();
+      startedAt.setHours(startedAt.getHours() - 2);
+      await db.insert(timeEntries).values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt });
 
-    const total = await getTodayTotalMinutes(ownerSession(owner.id));
-    expect(total).toBeGreaterThanOrEqual(119);
+      const total = await getTodayTotalMinutes(ownerSession(owner.id));
+      expect(total).toBeGreaterThanOrEqual(119);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -483,8 +570,12 @@ describe("getMissingRegistrations", () => {
     cleanupProjects.push(project.id);
 
     const session = ownerSession(owner.id);
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
+    // "yesterday" relative to the Copenhagen calendar day, not raw UTC -
+    // toISOString() alone drifts a day near Copenhagen midnight (UTC+1/+2),
+    // which getMissingRegistrations (correctly Copenhagen-aware) wouldn't match.
+    const todayStr = copenhagenDateString(new Date());
+    const yesterday = new Date(todayStr + "T00:00:00Z");
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
     const yesterdayStr = yesterday.toISOString().slice(0, 10);
 
     const entry = await createScheduleEntry(session, {
@@ -640,6 +731,88 @@ describe("listWeekTimeEntriesForReview / createTimeEntry / updateTimeEntry / app
       "Not authorized"
     );
     await expect(approveTimeEntries(session, [1])).rejects.toThrow("Not authorized");
+    await expect(deleteTimeEntry(session, 1)).rejects.toThrow("Not authorized");
+  });
+
+  it("createTimeEntry rejects an end time at or before the start time, instead of silently storing negative hours", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = ownerSession(owner.id);
+
+    await expect(
+      createTimeEntry(session, { userId: carpenter.id, projectId: project.id, date: "2026-09-07", startTime: "15:00", endTime: "07:00" })
+    ).rejects.toThrow("Sluttidspunkt skal være efter starttidspunkt");
+    await expect(
+      createTimeEntry(session, { userId: carpenter.id, projectId: project.id, date: "2026-09-07", startTime: "07:00", endTime: "07:00" })
+    ).rejects.toThrow("Sluttidspunkt skal være efter starttidspunkt");
+  });
+
+  it("updateTimeEntry rejects an end time at or before the start time, instead of silently storing negative hours", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = ownerSession(owner.id);
+
+    const created = await createTimeEntry(session, {
+      userId: carpenter.id,
+      projectId: project.id,
+      date: "2026-09-07",
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+
+    await expect(
+      updateTimeEntry(session, created.id, { date: "2026-09-07", startTime: "15:00", endTime: "07:00" })
+    ).rejects.toThrow("Sluttidspunkt skal være efter starttidspunkt");
+
+    // Rejected update must not have touched the stored entry.
+    const { formatCopenhagenTime } = await import("@/lib/time");
+    const weekEntries = await listWeekTimeEntriesForReview(session, "2026-09-07");
+    const found = weekEntries.find((e) => e.id === created.id);
+    expect(formatCopenhagenTime(found!.startedAt)).toBe("07:00");
+  });
+
+  it("deletes a time entry, logs a deleted activity, and rejects an unknown entry", async () => {
+    const owner = await createTestUser({ role: "owner", name: "Test Owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Test Carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const session = ownerSession(owner.id);
+
+    const created = await createTimeEntry(session, {
+      userId: carpenter.id,
+      projectId: project.id,
+      date: "2026-09-07",
+      startTime: "07:00",
+      endTime: "15:00",
+    });
+
+    await deleteTimeEntry(session, created.id);
+
+    const afterDelete = await listWeekTimeEntriesForReview(session, "2026-09-07");
+    expect(afterDelete.find((e) => e.id === created.id)).toBeUndefined();
+
+    const activity = await getRecentTimeEntryActivity(session, 10);
+    const deletedEntry = activity.find(
+      (a) => a.action === "deleted" && a.targetName === "Test Carpenter" && a.projectName === project.name
+    );
+    expect(deletedEntry).toBeDefined();
+    expect(deletedEntry?.actorName).toBe("Test Owner");
+
+    // Re-deleting the same (already-deleted) id is a guaranteed-nonexistent
+    // target derived from this test's own data - unlike a hardcoded literal,
+    // it can never collide with a real row in this shared dev database no
+    // matter how large its id sequence has grown.
+    await expect(deleteTimeEntry(session, created.id)).rejects.toThrow("Time entry not found");
   });
 });
 

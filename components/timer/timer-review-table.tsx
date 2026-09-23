@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { approveTimeEntriesAction } from "@/app/(owner)/timer/actions";
+import { approveTimeEntriesAction, deleteTimeEntryAction } from "@/app/(owner)/timer/actions";
 import { TimeEntryDialog, type TimeEntryDialogState } from "./time-entry-dialog";
 import { TimerPageHeader } from "./timer-page-header";
 import { ApprovalLog, type TimeEntryActivityItem } from "./approval-log";
@@ -114,11 +115,20 @@ export function TimerReviewTable({
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const [dialogState, setDialogState] = useState<TimeEntryDialogState | null>(null);
   const [approving, setApproving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<TimeEntryRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const pendingCount = entries.filter((e) => e.approvalStatus === "pending").length;
   const approvedCount = entries.filter((e) => e.approvalStatus === "approved").length;
   const overtimeCount = entries.filter((e) => e.hours > OVERTIME_THRESHOLD_HOURS).length;
   const extraCount = entries.filter((e) => e.workType === "extra").length;
+
+  // Their toggle buttons only render while count > 0 (see below); if a
+  // mutation (approve/delete) drops the count to 0 while that filter is
+  // still active, fall back to "all" rather than leaving the table showing
+  // zero rows with no visible button left to explain why or escape it.
+  const effectiveStatusFilter = statusFilter === "overtime" && overtimeCount === 0 ? "all" : statusFilter;
+  const effectiveTypeFilter = typeFilter === "extra" && extraCount === 0 ? "all" : typeFilter;
 
   // Projects at depth 1 (Etape) or 2 (Blok) are indented in the dropdown so
   // the list reads as a hierarchy - Stage/Block filtering is just picking
@@ -142,15 +152,15 @@ export function TimerReviewTable({
       const matchesSearch = search.trim() === "" || e.userName.toLowerCase().includes(search.trim().toLowerCase());
       const matchesProject = projectFilter === "all" || e.projectId === projectFilter;
       const matchesStatus =
-        statusFilter === "all"
+        effectiveStatusFilter === "all"
           ? true
-          : statusFilter === "overtime"
+          : effectiveStatusFilter === "overtime"
             ? e.hours > OVERTIME_THRESHOLD_HOURS
-            : e.approvalStatus === statusFilter;
-      const matchesType = typeFilter === "all" || e.workType === typeFilter;
+            : e.approvalStatus === effectiveStatusFilter;
+      const matchesType = effectiveTypeFilter === "all" || e.workType === effectiveTypeFilter;
       return matchesSearch && matchesProject && matchesStatus && matchesType;
     });
-  }, [entries, search, projectFilter, statusFilter, typeFilter]);
+  }, [entries, search, projectFilter, effectiveStatusFilter, effectiveTypeFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -198,6 +208,27 @@ export function TimerReviewTable({
       showToast("Kunne ikke godkende registreringerne", "error");
     } finally {
       setApproving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteTimeEntryAction(deleteTarget.id);
+      setSelectedIds((prev) => {
+        if (!prev.has(deleteTarget.id)) return prev;
+        const next = new Set(prev);
+        next.delete(deleteTarget.id);
+        return next;
+      });
+      setDeleteTarget(null);
+      router.refresh();
+      showToast("Registrering slettet");
+    } catch {
+      showToast("Kunne ikke slette registreringen", "error");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -249,7 +280,7 @@ export function TimerReviewTable({
             type="button"
             onClick={() => updateFilter(setStatusFilter)("all")}
             className={
-              statusFilter === "all"
+              effectiveStatusFilter === "all"
                 ? "px-3.5 py-1.5 rounded-full bg-on-surface text-surface font-label-md text-label-md font-semibold"
                 : "px-3.5 py-1.5 rounded-full border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold"
             }
@@ -450,6 +481,16 @@ export function TimerReviewTable({
                                 >
                                   Rediger
                                 </button>
+                                <button
+                                  type="button"
+                                  className="w-full text-left px-4 py-2 font-body-md text-body-md text-error hover:bg-surface-container-low"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setDeleteTarget(entry);
+                                  }}
+                                >
+                                  Slet
+                                </button>
                               </div>
                             </>
                           )}
@@ -502,6 +543,26 @@ export function TimerReviewTable({
 
         <ApprovalLog activity={activity} />
       </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
+            <h3 className="font-headline-md text-headline-md text-on-surface">Slet registrering?</h3>
+            <p className="font-body-md text-body-md text-on-surface-variant">
+              Dette sletter {deleteTarget.userName}s registrering af {deleteTarget.hours.toFixed(1)} timer på{" "}
+              {deleteTarget.projectName} ({deleteTarget.dayLabel}) permanent. Handlingen kan ikke fortrydes.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Annuller
+              </Button>
+              <Button type="button" variant="danger" onClick={handleDelete} disabled={deleting}>
+                {deleting ? "Sletter..." : "Slet permanent"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {dialogState && (
         <TimeEntryDialog

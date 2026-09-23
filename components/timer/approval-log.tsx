@@ -3,7 +3,7 @@ import { weekdayName } from "@/lib/calendar-week";
 
 export interface TimeEntryActivityItem {
   id: number;
-  action: "created" | "updated" | "approved";
+  action: "created" | "updated" | "approved" | "deleted";
   actorName: string;
   targetName: string;
   projectName: string;
@@ -15,6 +15,7 @@ function describe(item: TimeEntryActivityItem): string {
   const weekday = weekdayName(item.date);
   if (item.action === "created") return `oprettede en registrering for ${item.targetName} ${weekday}`;
   if (item.action === "approved") return `godkendte ${item.targetName}s registrering ${weekday}`;
+  if (item.action === "deleted") return `slettede ${item.targetName}s registrering ${weekday}`;
   return `redigerede ${item.targetName}s registrering ${weekday}`;
 }
 

@@ -49,6 +49,10 @@ export function TimeEntryDialog({
   const [error, setError] = useState<string | null>(null);
 
   async function handleSave() {
+    if (endTime <= startTime) {
+      setError("Sluttidspunkt skal være efter starttidspunkt");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {

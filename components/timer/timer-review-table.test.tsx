@@ -9,8 +9,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 const approveTimeEntriesAction = vi.fn().mockResolvedValue(undefined);
+const createTimeEntryAction = vi.fn().mockResolvedValue(undefined);
+const deleteTimeEntryAction = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/app/(owner)/timer/actions", () => ({
   approveTimeEntriesAction: (...args: unknown[]) => approveTimeEntriesAction(...args),
+  createTimeEntryAction: (...args: unknown[]) => createTimeEntryAction(...args),
+  deleteTimeEntryAction: (...args: unknown[]) => deleteTimeEntryAction(...args),
 }));
 
 const defaultProps = {
@@ -91,6 +95,17 @@ describe("TimerReviewTable", () => {
     renderTable();
     fireEvent.click(screen.getByRole("button", { name: "+ Ny registrering" }));
     expect(screen.getByText("Ny registrering")).toBeInTheDocument();
+  });
+
+  it("rejects an end time at or before the start time client-side, without calling the server action", async () => {
+    renderTable();
+    fireEvent.click(screen.getByRole("button", { name: "+ Ny registrering" }));
+
+    fireEvent.change(screen.getByDisplayValue("15:00"), { target: { value: "07:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+
+    expect(await screen.findByText("Sluttidspunkt skal være efter starttidspunkt")).toBeInTheDocument();
+    expect(createTimeEntryAction).not.toHaveBeenCalled();
   });
 
   it("shows the entry's time range in the Tid column", () => {
@@ -188,5 +203,57 @@ describe("TimerReviewTable", () => {
     });
     expect(screen.getByText("Godkendelseslog")).toBeInTheDocument();
     expect(screen.getByText(/godkendte Anders Jensens registrering/)).toBeInTheDocument();
+  });
+
+  it("falls back to Alle instead of an empty table when the active Over 8t filter's last matching row disappears from refreshed props", () => {
+    const overtimeEntries = [
+      ...defaultProps.entries,
+      {
+        id: 2,
+        userId: 2,
+        userName: "Overtime Person",
+        userAvatarUrl: null,
+        projectId: 1,
+        projectName: "Villa Skovvej",
+        date: "2026-08-31",
+        dayLabel: "Man, 31. Aug",
+        startTime: "07:00",
+        endTime: "18:00",
+        hours: 11,
+        activity: null,
+        approvalStatus: "pending" as const,
+        workType: "normal" as const,
+        extraWorkCaseTitle: null,
+      },
+    ];
+    const { rerender } = renderTable({ entries: overtimeEntries });
+    fireEvent.click(screen.getByText(/Over 8t/));
+    expect(screen.queryByText("Anders Jensen")).not.toBeInTheDocument();
+
+    // Simulate router.refresh() delivering fresh props after the overtime
+    // entry got approved/deleted elsewhere - it's gone, so its filter button
+    // disappears too (count > 0 guard), which previously left `statusFilter`
+    // stuck on "overtime" internally with no visible row and no way back.
+    rerender(
+      <ToastProvider>
+        <TimerReviewTable {...defaultProps} entries={defaultProps.entries} />
+      </ToastProvider>
+    );
+    expect(screen.queryByText(/Over 8t/)).not.toBeInTheDocument();
+    expect(screen.getByText("Anders Jensen")).toBeInTheDocument();
+  });
+
+  it("clears a deleted entry from the selection, so Godkend Valgte doesn't try to approve an entry that no longer exists", async () => {
+    renderTable();
+    const row = screen.getByText("Anders Jensen").closest("tr")!;
+    fireEvent.click(within(row).getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: /Godkend Valgte \(1\)$/ })).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByText("more_vert"));
+    fireEvent.click(screen.getByText("Slet"));
+    fireEvent.click(screen.getByText("Slet permanent"));
+
+    await waitFor(() => expect(deleteTimeEntryAction).toHaveBeenCalledWith(1));
+    expect(screen.getByRole("button", { name: /Godkend Valgte$/ })).toBeDisabled();
   });
 });
