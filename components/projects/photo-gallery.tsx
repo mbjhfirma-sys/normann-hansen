@@ -45,10 +45,11 @@ export function PhotoGallery({
         action={async (formData) => {
           try {
             await onUpload(projectId, formData);
-            showToast("Billede uploadet");
           } catch {
             showToast("Kunne ikke uploade billedet", "error");
+            return;
           }
+          showToast("Billede uploadet");
         }}
       >
         <input type="file" name="file" accept="image/*" required className="font-body-md text-body-md" />

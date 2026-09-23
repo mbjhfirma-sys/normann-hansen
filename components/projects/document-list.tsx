@@ -46,10 +46,11 @@ export function DocumentList({
           action={async (formData) => {
             try {
               await onUpload(projectId, formData);
-              showToast("Dokument uploadet");
             } catch {
               showToast("Kunne ikke uploade dokumentet", "error");
+              return;
             }
+            showToast("Dokument uploadet");
           }}
         >
           <input type="file" name="file" required className="font-body-md text-body-md" />

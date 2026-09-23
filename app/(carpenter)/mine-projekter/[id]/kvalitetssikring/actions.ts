@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/data/session";
 import { createProjectPhoto } from "@/lib/data/photos";
 import { isLikelyImageFile } from "@/lib/is-likely-image-file";
+import { compressImage } from "@/lib/compress-image";
 
 export async function uploadPhotoAction(projectId: number, formData: FormData) {
   const session = await requireSession();
@@ -18,7 +19,13 @@ export async function uploadPhotoAction(projectId: number, formData: FormData) {
     throw new Error("Kun billedfiler kan uploades her - brug Dokumenter til andre filtyper");
   }
 
-  const blob = await put(`projects/${projectId}/photos/${Date.now()}-${file.name}`, file, { access: "public" });
+  const { buffer, contentType } = await compressImage(file);
+  const ext = contentType === "image/jpeg" ? "jpg" : (file.name.split(".").pop() ?? "bin");
+  const baseName = file.name.replace(/\.[^./]+$/, "");
+  const blob = await put(`projects/${projectId}/photos/${Date.now()}-${baseName}.${ext}`, buffer, {
+    access: "public",
+    contentType,
+  });
 
   await createProjectPhoto(session, projectId, { blobUrl: blob.url, note: note || undefined });
   revalidatePath(`/mine-projekter/${projectId}/kvalitetssikring`);

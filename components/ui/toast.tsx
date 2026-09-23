@@ -7,11 +7,21 @@ type Toast = { id: string; message: string; variant: ToastVariant };
 
 const ToastContext = createContext<{ showToast: (message: string, variant?: ToastVariant) => void } | null>(null);
 
+// crypto.randomUUID() is only available in secure contexts (HTTPS or
+// localhost) - carpenters reach this app over plain HTTP via a LAN IP on
+// their phones, where it's undefined and throws. A toast id only needs to be
+// unique within this tab's lifetime, not cryptographically random.
+let toastIdCounter = 0;
+function nextToastId(): string {
+  toastIdCounter += 1;
+  return `${Date.now()}-${toastIdCounter}`;
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const showToast = useCallback((message: string, variant: ToastVariant = "success") => {
-    const id = crypto.randomUUID();
+    const id = nextToastId();
     setToasts((prev) => [...prev, { id, message, variant }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
