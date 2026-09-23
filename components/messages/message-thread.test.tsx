@@ -1,7 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { BroadcastFeed, DirectThread } from "./message-thread";
 import type { MessageItem } from "@/lib/data/messages";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function makeMessage(overrides: Partial<MessageItem> = {}): MessageItem {
   return {
@@ -45,6 +49,21 @@ describe("BroadcastFeed", () => {
     );
     expect(screen.getByAltText("photo.jpg")).toBeInTheDocument();
     expect(screen.getByText("plan.pdf")).toBeInTheDocument();
+  });
+
+  it("scrolls to the latest message on render, so a long thread doesn't open scrolled to the top", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    render(<BroadcastFeed messages={[makeMessage({ id: 1 }), makeMessage({ id: 2 })]} />);
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("scrolls again when a new message arrives", () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const { rerender } = render(<BroadcastFeed messages={[makeMessage({ id: 1 })]} />);
+    const callsAfterFirstRender = scrollIntoView.mock.calls.length;
+
+    rerender(<BroadcastFeed messages={[makeMessage({ id: 1 }), makeMessage({ id: 2 })]} />);
+    expect(scrollIntoView.mock.calls.length).toBeGreaterThan(callsAfterFirstRender);
   });
 });
 

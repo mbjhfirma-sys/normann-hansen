@@ -1,6 +1,23 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { formatRelativeCopenhagen } from "@/lib/time";
 import type { MessageItem } from "@/lib/data/messages";
+
+/**
+ * Scrolls the thread's nearest scrollable ancestor to this sentinel whenever
+ * the message list changes (new send, switched threads, page refresh) -
+ * otherwise a thread with enough history to scroll opens showing the oldest
+ * messages instead of the latest.
+ */
+function useScrollToLatest(messages: MessageItem[]) {
+  const bottomRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages]);
+  return bottomRef;
+}
 
 function AttachmentList({ attachments }: { attachments: MessageItem["attachments"] }) {
   if (attachments.length === 0) return null;
@@ -37,6 +54,7 @@ function AttachmentList({ attachments }: { attachments: MessageItem["attachments
 
 /** A left-aligned announcement feed — same layout regardless of who's viewing. */
 export function BroadcastFeed({ messages }: { messages: MessageItem[] }) {
+  const bottomRef = useScrollToLatest(messages);
   return (
     <div className="flex flex-col gap-4">
       {messages.length === 0 && <p className="font-body-md text-body-md text-on-surface-variant">Ingen beskeder endnu.</p>}
@@ -53,12 +71,14 @@ export function BroadcastFeed({ messages }: { messages: MessageItem[] }) {
           </div>
         </div>
       ))}
+      <div ref={bottomRef} />
     </div>
   );
 }
 
 /** Classic two-sided chat bubbles: the caller's own messages align right. */
 export function DirectThread({ messages, currentUserId }: { messages: MessageItem[]; currentUserId: number }) {
+  const bottomRef = useScrollToLatest(messages);
   return (
     <div className="flex flex-col gap-3">
       {messages.length === 0 && <p className="font-body-md text-body-md text-on-surface-variant">Ingen beskeder endnu &mdash; sig hej.</p>}
@@ -84,6 +104,7 @@ export function DirectThread({ messages, currentUserId }: { messages: MessageIte
           </div>
         );
       })}
+      <div ref={bottomRef} />
     </div>
   );
 }
