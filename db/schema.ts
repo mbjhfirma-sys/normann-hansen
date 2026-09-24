@@ -6,6 +6,7 @@ import {
   date,
   time,
   integer,
+  real,
   boolean,
   pgEnum,
   type AnyPgColumn,
@@ -235,6 +236,10 @@ export const companySettings = pgTable("company_settings", {
   logoUrl: text("logo_url"),
   // 37 = the real work week (Mon-Thu 07:00-15:00 + Fri 07:00-12:00).
   weeklyHoursTarget: integer("weekly_hours_target").notNull().default(37),
+  // Kroner paid per potential-bonus hour on the Project/Etape/Blok time-target
+  // feature (see lib/time-balance.ts computeBonusAmount) - a real, not an
+  // integer, since a per-hour rate is a normal place for a non-whole number.
+  bonusRatePerHour: real("bonus_rate_per_hour").notNull().default(25),
 });
 
 // People carpenters may need to call (e.g. a building caretaker) who aren't

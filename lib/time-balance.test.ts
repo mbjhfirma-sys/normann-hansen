@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeTimeBalance } from "./time-balance";
+import { computeTimeBalance, computeBonusAmount } from "./time-balance";
 
 const TARGET = 200 * 60; // 200h target, in minutes
 
@@ -100,5 +100,25 @@ describe("computeTimeBalance", () => {
   it("reports 0% used for a zero-or-negative target instead of NaN/Infinity (a real division by zero otherwise)", () => {
     expect(computeTimeBalance(0, 0, 0).percentUsed).toBe(0);
     expect(computeTimeBalance(0, 120, 0).percentUsed).toBe(0);
+  });
+});
+
+describe("computeBonusAmount", () => {
+  it("multiplies potential bonus hours by the rate per hour", () => {
+    // 35h potential bonus at 25 kr/hour -> 875 kr.
+    expect(computeBonusAmount(35 * 60, 25)).toBe(875);
+  });
+
+  it("is zero when there is no potential bonus (on target or over)", () => {
+    expect(computeBonusAmount(0, 25)).toBe(0);
+  });
+
+  it("handles a fractional-hour bonus", () => {
+    // 0.5h potential bonus at 25 kr/hour -> 12.5 kr.
+    expect(computeBonusAmount(30, 25)).toBe(12.5);
+  });
+
+  it("handles a non-integer rate", () => {
+    expect(computeBonusAmount(60, 22.5)).toBe(22.5);
   });
 });

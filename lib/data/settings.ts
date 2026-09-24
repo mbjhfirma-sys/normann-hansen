@@ -68,6 +68,34 @@ export async function updateWeeklyHoursTarget(session: AppSession, weeklyHoursTa
   return updated;
 }
 
+/**
+ * Kroner paid per potential-bonus hour on the time-target feature (see
+ * lib/time-balance.ts computeBonusAmount). Same shape as getWeeklyHoursTarget:
+ * a shared, non-sensitive company constant a carpenter can read (they need
+ * it to see their own potential bonus in kroner), owner-only to change.
+ */
+export async function getBonusRatePerHour(session: AppSession): Promise<number> {
+  const [settings] = await db.select({ bonusRatePerHour: companySettings.bonusRatePerHour }).from(companySettings).limit(1);
+  return settings?.bonusRatePerHour ?? 25;
+}
+
+export async function updateBonusRatePerHour(session: AppSession, bonusRatePerHour: number) {
+  requireOwner(session);
+  const existing = await db.select({ id: companySettings.id }).from(companySettings).limit(1);
+
+  if (existing.length === 0) {
+    const [created] = await db.insert(companySettings).values({ name: "Normann & Hansen", bonusRatePerHour }).returning();
+    return created;
+  }
+
+  const [updated] = await db
+    .update(companySettings)
+    .set({ bonusRatePerHour })
+    .where(eq(companySettings.id, existing[0].id))
+    .returning();
+  return updated;
+}
+
 export async function getOwnProfile(session: AppSession) {
   const [user] = await db
     .select({ id: users.id, name: users.name, username: users.username, email: users.email, phone: users.phone })

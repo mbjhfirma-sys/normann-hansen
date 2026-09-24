@@ -10,6 +10,8 @@ import {
   updatePassword,
   getWeeklyHoursTarget,
   updateWeeklyHoursTarget,
+  getBonusRatePerHour,
+  updateBonusRatePerHour,
   getOwnProfile,
   updateOwnProfile,
   updateMyPhone,
@@ -95,6 +97,46 @@ describe("weekly hours target", () => {
 
     expect(await getWeeklyHoursTarget(carpenterSession(carpenter.id))).toBe(37);
     await expect(updateWeeklyHoursTarget(carpenterSession(carpenter.id), 40)).rejects.toThrow("Not authorized");
+  });
+});
+
+describe("bonus rate per hour", () => {
+  it("defaults to 25 when no settings row exists yet", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    expect(await getBonusRatePerHour(ownerSession(owner.id))).toBe(25);
+  });
+
+  it("creates a settings row on first update and updates it afterwards, without touching other fields", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    await updateCompanySettings(session, { name: "Normann & Hansen ApS", cvr: "DK12345678" });
+    await updateBonusRatePerHour(session, 30);
+
+    expect(await getBonusRatePerHour(session)).toBe(30);
+    const settings = await getCompanySettings(session);
+    expect(settings?.name).toBe("Normann & Hansen ApS");
+    expect(settings?.cvr).toBe("DK12345678");
+  });
+
+  it("accepts a non-integer rate", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const session = ownerSession(owner.id);
+
+    await updateBonusRatePerHour(session, 22.5);
+    expect(await getBonusRatePerHour(session)).toBe(22.5);
+  });
+
+  it("lets a carpenter read the rate but not change it", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    expect(await getBonusRatePerHour(carpenterSession(carpenter.id))).toBe(25);
+    await expect(updateBonusRatePerHour(carpenterSession(carpenter.id), 40)).rejects.toThrow("Not authorized");
   });
 });
 

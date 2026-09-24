@@ -1,0 +1,1 @@
+ALTER TABLE "company_settings" ADD COLUMN "bonus_rate_per_hour" real DEFAULT 25 NOT NULL;
