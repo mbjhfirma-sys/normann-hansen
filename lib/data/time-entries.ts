@@ -74,7 +74,10 @@ export async function getMyDayStatus(session: AppSession, date?: string) {
 
   const hasLoggedToday = rows.length > 0;
   const status = deriveDailyLogStatus(now, earliestStart, hasLoggedToday);
-  const locked = rows.some((r) => r.approvalStatus === "approved");
+  // Informational only - the owner having approved this day no longer
+  // blocks the carpenter from editing it (see saveMyDayEntries), it's just
+  // shown alongside the entries so "Godkendt" still means something.
+  const approved = rows.some((r) => r.approvalStatus === "approved");
 
   const entries: DaySavedEntry[] = rows.map((r) => ({
     projectId: r.extraWorkCaseId != null ? null : r.projectId,
@@ -90,7 +93,7 @@ export async function getMyDayStatus(session: AppSession, date?: string) {
     ).values(),
   ];
 
-  return { status, date: targetDate, entries, totalMinutesToday, locked, scheduledProjects };
+  return { status, date: targetDate, entries, totalMinutesToday, approved, scheduledProjects };
 }
 
 export type DayEntryInput = { projectId?: number; extraWorkCaseId?: number; hours: number };
@@ -132,10 +135,10 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
       )
     );
 
-  if (existing.some((e) => e.approvalStatus === "approved")) {
-    throw new Error("Dagens timer er allerede godkendt og kan ikke længere ændres");
-  }
-
+  // Owner approval (approvalStatus) is informational only from here on - it
+  // never blocks the carpenter from fixing their own entries, and editing
+  // one doesn't reset its status either (the update branch below never
+  // touches approvalStatus).
   const existingByKey = new Map(existing.map((e) => [dayEntryKey(e.projectId, e.extraWorkCaseId), e]));
   const keptKeys = new Set<string>();
   const touchedProjectIds = new Set<number>();

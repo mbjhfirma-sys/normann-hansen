@@ -13,7 +13,10 @@ type Row = CatalogItem & { hours: number };
 interface TallyCardProps {
   status: "logged" | "not_started" | "absent";
   savedEntries: SavedEntry[];
-  locked: boolean;
+  /** Whether the owner has already approved this day's entries. Informational
+   * only - it no longer blocks editing (saveMyDayEntries accepts the edit
+   * regardless), it just changes which status line the summary view shows. */
+  approved: boolean;
   ownerName: string | null;
   myProjects: { id: number; name: string }[];
   openExtraWorkCases: { id: number; title: string; projectName: string }[];
@@ -57,7 +60,7 @@ function toRow(entry: SavedEntry): Row {
 export function TallyCard({
   status,
   savedEntries,
-  locked,
+  approved,
   ownerName,
   myProjects,
   openExtraWorkCases,
@@ -144,25 +147,6 @@ export function TallyCard({
     });
   }
 
-  if (locked) {
-    return (
-      <section className="bg-surface-container-lowest rounded-xl shadow-sm p-6 border border-surface-variant flex flex-col gap-3">
-        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer {dayLabel}</h2>
-        <div className="flex flex-col gap-2">
-          {savedRows.map((r) => (
-            <div key={r.key} className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2">
-              <span className="font-body-md text-body-md text-on-surface font-medium">{r.name}</span>
-              <span className="font-label-md text-label-md text-on-surface-variant font-semibold">{formatHours(r.hours)}</span>
-            </div>
-          ))}
-        </div>
-        <p className="font-label-md text-label-md text-on-surface-variant">
-          Timerne er godkendt af chefen{ownerName ? ` (${ownerName})` : ""} — kontakt dem hvis der er brug for en rettelse.
-        </p>
-      </section>
-    );
-  }
-
   if (!editing) {
     return (
       <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-primary flex flex-col gap-3">
@@ -170,7 +154,9 @@ export function TallyCard({
           <span className="material-symbols-outlined text-primary">check_circle</span>
           <div>
             <p className="font-body-md text-body-md text-on-surface font-bold">Gemt: {formatHours(total)} {dayLabel}</p>
-            <p className="font-label-md text-label-md text-on-surface-variant">Timerne venter på godkendelse</p>
+            <p className="font-label-md text-label-md text-on-surface-variant">
+              {approved ? `Godkendt af chefen${ownerName ? ` (${ownerName})` : ""}` : "Timerne venter på godkendelse"}
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">

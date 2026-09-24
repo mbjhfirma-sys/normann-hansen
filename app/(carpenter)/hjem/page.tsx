@@ -120,7 +120,7 @@ export default async function CarpenterHomePage() {
       <TallyCard
         status={status.status}
         savedEntries={status.entries}
-        locked={status.locked}
+        approved={status.approved}
         ownerName={ownerContact?.name ?? null}
         myProjects={myProjects}
         openExtraWorkCases={openExtraWorkCases}

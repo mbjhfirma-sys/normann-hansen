@@ -16,7 +16,7 @@ vi.mock("@/app/(carpenter)/hjem/actions", () => ({
 const defaultProps = {
   status: "not_started" as const,
   savedEntries: [],
-  locked: false,
+  approved: false,
   ownerName: "Micheal",
   myProjects: [
     { id: 1, name: "Villavej 12" },
@@ -116,7 +116,7 @@ describe("TallyCard", () => {
     await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([{ projectId: 1, hours: 4 }], "2026-09-20"));
   });
 
-  it("labels the saved-confirmation and locked views with a past date too, not 'i dag'", () => {
+  it("labels the saved-confirmation summary with a past date too, not 'i dag'", () => {
     renderCard({
       date: "2026-09-20",
       status: "logged",
@@ -160,16 +160,29 @@ describe("TallyCard", () => {
     await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([], undefined));
   });
 
-  it("renders a locked, read-only view with no steppers or picker when locked", () => {
+  it("shows an approved status message but still offers Rediger timer - approval no longer locks editing", () => {
     renderCard({
       status: "logged",
-      locked: true,
+      approved: true,
       savedEntries: [{ projectId: 1, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }],
     });
-    expect(screen.getByText("Villavej 12")).toBeInTheDocument();
-    expect(screen.getByText(/godkendt af chefen/)).toBeInTheDocument();
+    expect(screen.getByText(/Villavej 12/)).toBeInTheDocument();
+    expect(screen.getByText(/godkendt af chefen/i)).toBeInTheDocument();
     expect(screen.getByText(/Micheal/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Flere timer" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Rediger timer" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rediger timer" })).toBeInTheDocument();
+  });
+
+  it("still allows editing an approved day's entries end to end (steppers, save)", () => {
+    renderCard({
+      status: "logged",
+      approved: true,
+      savedEntries: [{ projectId: 1, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rediger timer" }));
+
+    const plus = screen.getByRole("button", { name: "Flere timer" });
+    fireEvent.click(plus);
+    expect(screen.getAllByText("4,5t")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Gem timer for i dag" })).not.toBeDisabled();
   });
 });

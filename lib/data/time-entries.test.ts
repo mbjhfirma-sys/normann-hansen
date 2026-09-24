@@ -82,7 +82,7 @@ describe("getMyDayStatus", () => {
     expect(result.status).toBe("not_started");
     expect(result.entries).toEqual([]);
     expect(result.totalMinutesToday).toBe(0);
-    expect(result.locked).toBe(false);
+    expect(result.approved).toBe(false);
     expect(result.scheduledProjects).toEqual([]);
   });
 
@@ -100,10 +100,10 @@ describe("getMyDayStatus", () => {
     expect(result.status).toBe("logged");
     expect(result.entries).toEqual([{ projectId: project.id, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }]);
     expect(result.totalMinutesToday).toBe(240);
-    expect(result.locked).toBe(false);
+    expect(result.approved).toBe(false);
   });
 
-  it("reports locked when any of today's entries are already approved", async () => {
+  it("reports approved when any of today's entries are already approved", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
     const project = await createTestProject();
@@ -116,7 +116,7 @@ describe("getMyDayStatus", () => {
       .values({ userId: carpenter.id, projectId: project.id, type: "work", startedAt, endedAt, approvalStatus: "approved" });
 
     const result = await getMyDayStatus(carpenterSessionFor(carpenter.id));
-    expect(result.locked).toBe(true);
+    expect(result.approved).toBe(true);
   });
 });
 
@@ -164,7 +164,7 @@ describe("saveMyDayEntries", () => {
     expect(row.approvalStatus).toBe("pending");
 
     const status = await getMyDayStatus(session, today);
-    expect(status.locked).toBe(false);
+    expect(status.approved).toBe(false);
 
     // The actual point: a second save (correcting the hours) must still go
     // through - registering once must not lock the carpenter out of fixing
@@ -287,7 +287,7 @@ describe("saveMyDayEntries", () => {
     expect(rows).toHaveLength(0);
   });
 
-  it("refuses to change anything once a day's entries are approved", async () => {
+  it("still allows editing an already owner-approved entry, and leaves its approval status untouched", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
     const project = await createTestProject();
@@ -300,11 +300,14 @@ describe("saveMyDayEntries", () => {
     const [row] = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
     await db.update(timeEntries).set({ approvalStatus: "approved" }).where(eq(timeEntries.id, row.id));
 
-    await expect(saveMyDayEntries(session, today, [{ projectId: project.id, hours: 5 }])).rejects.toThrow(
-      "allerede godkendt"
-    );
-    const unchanged = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
-    expect((unchanged[0].endedAt!.getTime() - unchanged[0].startedAt.getTime()) / 3600000).toBe(4);
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 5 }]);
+
+    const updated = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(updated).toHaveLength(1);
+    expect((updated[0].endedAt!.getTime() - updated[0].startedAt.getTime()) / 3600000).toBe(5);
+    // The owner's earlier review stays on record - editing doesn't quietly
+    // erase it, it just no longer blocks the carpenter from fixing things.
+    expect(updated[0].approvalStatus).toBe("approved");
   });
 
   it("allows registering/editing a past date (fixing a mistake noticed later), rejects only a future date", async () => {

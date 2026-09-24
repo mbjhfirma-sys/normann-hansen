@@ -40,7 +40,7 @@ export default async function CarpenterDayDetailPage({ params }: { params: Promi
         date={date}
         status={status.status}
         savedEntries={status.entries}
-        locked={status.locked}
+        approved={status.approved}
         ownerName={ownerContact?.name ?? null}
         myProjects={myProjects}
         openExtraWorkCases={openExtraWorkCases}
