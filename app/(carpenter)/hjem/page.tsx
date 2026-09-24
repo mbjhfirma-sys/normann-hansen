@@ -58,24 +58,30 @@ export default async function CarpenterHomePage() {
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
   let pendingMaterialCount: number | null = null;
   let latestMaterialRequest: Awaited<ReturnType<typeof listProjectMaterialRequests>>[number] | null = null;
-  let activeProjectHours: Awaited<ReturnType<typeof getProjectTimeTargetSplit>> | null = null;
   if (activeProjectId) {
-    const [crewResult, tasksResult, materialRequests, hoursResult] = await Promise.all([
+    const [crewResult, tasksResult, materialRequests] = await Promise.all([
       getProjectAssignees(session, activeProjectId),
       listTasks(session, activeProjectId),
       listProjectMaterialRequests(session, activeProjectId),
-      getProjectTimeTargetSplit(session, activeProjectId),
     ]);
     crew = crewResult;
     tasks = tasksResult;
     const pending = materialRequests.filter((r) => r.status === "pending");
     pendingMaterialCount = pending.length;
     latestMaterialRequest = pending[0] ?? null;
-    activeProjectHours = hoursResult;
   }
 
   const activeProject = activeProjectId ? (myProjects.find((p) => p.id === activeProjectId) ?? null) : null;
   const activeSchedule = todaySchedule.find((entry) => entry.projectId === activeProjectId) ?? null;
+
+  // Independent of activeProjectId on purpose: a target must be visible
+  // whenever the owner has set one on an assigned project, regardless of
+  // whether that project happens to be scheduled or logged today - the
+  // employee shouldn't have to log hours first just to see their own bonus
+  // status.
+  const timeTargets = (
+    await Promise.all(myProjects.map((p) => getProjectTimeTargetSplit(session, p.id).then((split) => ({ project: p, split }))))
+  ).filter((entry) => entry.split.targetMinutes != null);
 
   const allMessages = [...broadcastMessages, ...directMessages].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const latestMessage = allMessages[0] ?? null;
@@ -128,18 +134,20 @@ export default async function CarpenterHomePage() {
         pendingMaterialCount={pendingMaterialCount}
       />
 
+      {timeTargets.map(({ project, split }) => (
+        <TimeTargetCard
+          key={project.id}
+          compact
+          projectName={project.name}
+          targetMinutes={split.targetMinutes}
+          productionMinutes={split.productionMinutes}
+          extraMinutes={split.extraMinutes}
+        />
+      ))}
+
       {activeProject && (
         <>
           <TodayWorkCard project={activeProject} schedule={activeSchedule} crew={crew} />
-          {activeProjectHours && (
-            <TimeTargetCard
-              compact
-              projectName={activeProject.name}
-              targetMinutes={activeProjectHours.targetMinutes}
-              productionMinutes={activeProjectHours.productionMinutes}
-              extraMinutes={activeProjectHours.extraMinutes}
-            />
-          )}
           <TodaysTasks tasks={tasks} />
         </>
       )}
