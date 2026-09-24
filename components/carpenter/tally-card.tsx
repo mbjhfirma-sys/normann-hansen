@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { saveMyDayEntriesAction } from "@/app/(carpenter)/hjem/actions";
+import { copenhagenDateString } from "@/lib/time";
 
 type SavedEntry = { projectId: number | null; extraWorkCaseId: number | null; name: string; hours: number };
 type CatalogItem = { key: string; projectId: number | null; extraWorkCaseId: number | null; name: string; sub: string };
@@ -17,6 +18,16 @@ interface TallyCardProps {
   myProjects: { id: number; name: string }[];
   openExtraWorkCases: { id: number; title: string; projectName: string }[];
   defaultEntry: { projectId: number; hours: number } | null;
+  /** The day this card edits, "YYYY-MM-DD". Defaults to today (Hjem's own
+   * usage never passes it) - Mine Timer's past-day edit view passes its
+   * specific date explicitly, and every "i dag" label below reflects that. */
+  date?: string;
+}
+
+const SHORT_DATE = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short" });
+
+function formatShortDate(dateStr: string): string {
+  return SHORT_DATE.format(new Date(dateStr + "T00:00:00Z")).replace(".", "");
 }
 
 // Hand-styled to match the mockup's own button language, same reasoning as
@@ -43,10 +54,22 @@ function toRow(entry: SavedEntry): Row {
   };
 }
 
-export function TallyCard({ status, savedEntries, locked, ownerName, myProjects, openExtraWorkCases, defaultEntry }: TallyCardProps) {
+export function TallyCard({
+  status,
+  savedEntries,
+  locked,
+  ownerName,
+  myProjects,
+  openExtraWorkCases,
+  defaultEntry,
+  date,
+}: TallyCardProps) {
   const router = useRouter();
   const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
+
+  const isToday = date == null || date === copenhagenDateString(new Date());
+  const dayLabel = isToday ? "i dag" : formatShortDate(date);
 
   const catalog: CatalogItem[] = [
     ...myProjects.map((p) => ({ key: keyOf(p.id, null), projectId: p.id, extraWorkCaseId: null, name: p.name, sub: "Projekt" })),
@@ -106,7 +129,7 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
 
     startTransition(async () => {
       try {
-        await saveMyDayEntriesAction(items);
+        await saveMyDayEntriesAction(items, date);
         const kept = rows.filter((r) => r.hours > 0);
         setSavedRows(kept);
         // Stay on the (now empty) edit view instead of a "Gemt: 0,0t i dag"
@@ -124,7 +147,7 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
   if (locked) {
     return (
       <section className="bg-surface-container-lowest rounded-xl shadow-sm p-6 border border-surface-variant flex flex-col gap-3">
-        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer i dag</h2>
+        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer {dayLabel}</h2>
         <div className="flex flex-col gap-2">
           {savedRows.map((r) => (
             <div key={r.key} className="flex items-center justify-between bg-surface-container-low rounded-lg px-3 py-2">
@@ -146,7 +169,7 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-primary">check_circle</span>
           <div>
-            <p className="font-body-md text-body-md text-on-surface font-bold">Gemt: {formatHours(total)} i dag</p>
+            <p className="font-body-md text-body-md text-on-surface font-bold">Gemt: {formatHours(total)} {dayLabel}</p>
             <p className="font-label-md text-label-md text-on-surface-variant">Timerne venter på godkendelse</p>
           </div>
         </div>
@@ -167,7 +190,7 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
   return (
     <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-outline-variant flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer i dag</h2>
+        <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer {dayLabel}</h2>
         <span className="bg-primary text-on-primary font-label-md text-label-md font-bold rounded-full px-3 py-1">{formatHours(total)}</span>
       </div>
 
@@ -254,7 +277,7 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
       )}
 
       <button type="button" disabled={!canSave || isPending} onClick={handleSave} className={PRIMARY_BUTTON}>
-        Gem timer for i dag
+        {isToday ? "Gem timer for i dag" : "Gem ændringer"}
       </button>
     </section>
   );

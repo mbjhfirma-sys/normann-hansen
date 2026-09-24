@@ -102,9 +102,27 @@ describe("TallyCard", () => {
     renderCard({ defaultEntry: { projectId: 1, hours: 4 } });
     fireEvent.click(screen.getByRole("button", { name: "Gem timer for i dag" }));
 
-    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([{ projectId: 1, hours: 4 }]));
+    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([{ projectId: 1, hours: 4 }], undefined));
     await waitFor(() => expect(screen.getByText(/Gemt: 4,0t i dag/)).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Rediger timer" })).toBeInTheDocument();
+  });
+
+  it("labels a past date instead of 'i dag', and passes that date through on save", async () => {
+    renderCard({ date: "2026-09-20", defaultEntry: { projectId: 1, hours: 4 } });
+    expect(screen.getByText(/20 sep/)).toBeInTheDocument();
+    expect(screen.queryByText(/Timer i dag/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Gem/ }));
+    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([{ projectId: 1, hours: 4 }], "2026-09-20"));
+  });
+
+  it("labels the saved-confirmation and locked views with a past date too, not 'i dag'", () => {
+    renderCard({
+      date: "2026-09-20",
+      status: "logged",
+      savedEntries: [{ projectId: 1, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }],
+    });
+    expect(screen.getByText(/Gemt: 4,0t 20 sep/)).toBeInTheDocument();
   });
 
   it("pre-fills from savedEntries (not the schedule default) when something is already saved", () => {
@@ -139,7 +157,7 @@ describe("TallyCard", () => {
     expect(saveButton).not.toBeDisabled();
 
     fireEvent.click(saveButton);
-    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([], undefined));
   });
 
   it("renders a locked, read-only view with no steppers or picker when locked", () => {

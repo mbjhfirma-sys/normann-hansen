@@ -110,8 +110,11 @@ function dayEntryKey(projectId: number | null, extraWorkCaseId: number | null): 
  * caller can revalidate exactly the project pages whose totals just changed
  * (e.g. a time-target balance) instead of guessing from the raw input. */
 export async function saveMyDayEntries(session: AppSession, date: string, items: DayEntryInput[]): Promise<number[]> {
-  if (date !== copenhagenDateString(new Date())) {
-    throw new Error("Kun dagens timer kan redigeres");
+  // A mistake noticed after the fact needs fixing on the day it happened,
+  // not just today - so any past date is fair game, same as today. Logging
+  // against a date that hasn't happened yet never makes sense.
+  if (date > copenhagenDateString(new Date())) {
+    throw new Error("Du kan ikke registrere tid for en fremtidig dato");
   }
 
   const dayStart = copenhagenDateTimeToUTC(date, "00:00");

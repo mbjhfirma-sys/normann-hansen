@@ -307,12 +307,23 @@ describe("saveMyDayEntries", () => {
     expect((unchanged[0].endedAt!.getTime() - unchanged[0].startedAt.getTime()) / 3600000).toBe(4);
   });
 
-  it("refuses to edit a date other than today", async () => {
+  it("allows registering/editing a past date (fixing a mistake noticed later), rejects only a future date", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
     const session = carpenterSessionFor(carpenter.id);
+    const yesterday = copenhagenDateString(new Date(Date.now() - 86400000));
+    const tomorrow = copenhagenDateString(new Date(Date.now() + 86400000));
 
-    await expect(saveMyDayEntries(session, "2020-01-01", [])).rejects.toThrow("Kun dagens timer");
+    await saveMyDayEntries(session, yesterday, [{ projectId: project.id, hours: 5 }]);
+    const yesterdayStatus = await getMyDayStatus(session, yesterday);
+    expect(yesterdayStatus.totalMinutesToday).toBe(300);
+
+    await expect(saveMyDayEntries(session, tomorrow, [{ projectId: project.id, hours: 3 }])).rejects.toThrow(
+      "fremtidig dato"
+    );
   });
 
   it("accepts an empty list, deleting every entry for the day", async () => {
