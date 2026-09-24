@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCreateProjectInput } from "./validation";
+import { parseCreateProjectInput, parseUpdateProjectTargetInput } from "./validation";
 
 function formDataFrom(values: Record<string, string>): FormData {
   const fd = new FormData();
@@ -26,5 +26,35 @@ describe("parseCreateProjectInput", () => {
   it("allows a missing address for a phase (it inherits the parent's)", () => {
     const result = parseCreateProjectInput(formDataFrom({ name: "Etape 1", parentProjectId: "1" }));
     expect(result.success).toBe(true);
+  });
+});
+
+describe("parseUpdateProjectTargetInput", () => {
+  it("accepts a whole-hours target", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "200" }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.targetHours).toBe(200);
+  });
+
+  it("accepts a fractional-hours target", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "199.5" }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.targetHours).toBe(199.5);
+  });
+
+  it("treats an empty value as clearing the target (null)", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "" }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.targetHours).toBeNull();
+  });
+
+  it("rejects a negative target", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "-5" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a non-numeric target", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "abc" }));
+    expect(result.success).toBe(false);
   });
 });

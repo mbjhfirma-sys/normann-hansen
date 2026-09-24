@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwnerSession } from "@/lib/data/session";
-import { createProject, updateProject, updateProjectStatus, deleteProject } from "@/lib/data/projects";
+import { createProject, updateProject, updateProjectStatus, updateProjectTarget, deleteProject } from "@/lib/data/projects";
 import {
   createExtraWorkCase,
   updateExtraWorkCaseStatus,
@@ -15,6 +15,7 @@ import {
   parseCreateProjectInput,
   parseUpdateProjectInput,
   parseProjectStatusInput,
+  parseUpdateProjectTargetInput,
   parseCreateExtraWorkCaseInput,
   parseUpdateExtraWorkCaseInput,
 } from "./validation";
@@ -69,6 +70,28 @@ export async function updateProjectStatusAction(projectId: number, formData: For
   }
   revalidatePath("/projekter");
   revalidatePath(`/projekter/${projectId}`);
+  return {};
+}
+
+export async function updateProjectTargetAction(projectId: number, formData: FormData): Promise<ProjectActionResult> {
+  const parsed = parseUpdateProjectTargetInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  const targetMinutes = parsed.data.targetHours == null ? null : Math.round(parsed.data.targetHours * 60);
+  try {
+    await updateProjectTarget(session, projectId, targetMinutes);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke opdatere tidsmål" };
+  }
+  // A target set by the owner must reach the assigned carpenters' own routes
+  // too, not just the owner's - these are separate URL namespaces (see
+  // CLAUDE.md), so each needs its own revalidatePath call.
+  revalidatePath(`/projekter/${projectId}`);
+  revalidatePath(`/mine-projekter/${projectId}`);
+  revalidatePath("/hjem");
   return {};
 }
 

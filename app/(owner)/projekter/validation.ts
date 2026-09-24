@@ -53,6 +53,20 @@ export function parseProjectStatusInput(formData: FormData) {
   return projectStatusSchema.safeParse(formData.get("status"));
 }
 
+export const updateProjectTargetSchema = z.object({
+  targetHours: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() !== "" ? Number(v) : null))
+    .refine((v) => v === null || (Number.isFinite(v) && v >= 0), { message: "Tidsmål skal være et positivt tal" }),
+});
+
+export function parseUpdateProjectTargetInput(formData: FormData) {
+  return updateProjectTargetSchema.safeParse({
+    targetHours: formData.get("targetHours") || undefined,
+  });
+}
+
 export const createExtraWorkCaseSchema = z.object({
   projectId: z.coerce.number(),
   title: z.string().min(1, "Titel er påkrævet"),
