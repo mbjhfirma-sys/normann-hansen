@@ -4,7 +4,7 @@ import {
   getProjectDetail,
   getProjectAssignees,
   getProjectDepth,
-  getProjectOwnHoursSplit,
+  getProjectTimeTargetSplit,
   getProjectPhaseSummaries,
   getProjectActivity,
   type ProjectActivityItem,
@@ -72,7 +72,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     getCopenhagenWeekdayForecast(),
     getProjectDepth(session, projectId),
     listExtraWorkCasesForProject(session, projectId),
-    getProjectOwnHoursSplit(session, projectId),
+    getProjectTimeTargetSplit(session, projectId),
   ]);
   // A Blok (depth 2) is a leaf - it can't have its own children, so there's
   // nothing to list and no "Tilføj ..." button to offer.

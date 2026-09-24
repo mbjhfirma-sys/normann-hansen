@@ -53,6 +53,11 @@ describe("parseUpdateProjectTargetInput", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a zero target (use an empty value to clear the target instead; 0 would divide by zero downstream)", () => {
+    const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "0" }));
+    expect(result.success).toBe(false);
+  });
+
   it("rejects a non-numeric target", () => {
     const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "abc" }));
     expect(result.success).toBe(false);

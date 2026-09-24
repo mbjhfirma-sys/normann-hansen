@@ -96,4 +96,9 @@ describe("computeTimeBalance", () => {
     const result = computeTimeBalance(TARGET, 215 * 60, 0);
     expect(result.percentUsed).toBeCloseTo(107.5, 5);
   });
+
+  it("reports 0% used for a zero-or-negative target instead of NaN/Infinity (a real division by zero otherwise)", () => {
+    expect(computeTimeBalance(0, 0, 0).percentUsed).toBe(0);
+    expect(computeTimeBalance(0, 120, 0).percentUsed).toBe(0);
+  });
 });

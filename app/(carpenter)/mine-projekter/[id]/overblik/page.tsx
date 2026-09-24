@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/data/session";
 import {
   getProjectDetail,
   getProjectAssignees,
-  getProjectOwnHoursSplit,
+  getProjectTimeTargetSplit,
   getProjectPhases,
   getProjectActivity,
   type ProjectActivityItem,
@@ -58,7 +58,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
     listTasks(session, projectId),
     getProjectActivity(session, projectId),
     getCopenhagenWeekdayForecast(),
-    getProjectOwnHoursSplit(session, projectId),
+    getProjectTimeTargetSplit(session, projectId),
   ]);
   const phases = project.parentProjectId == null ? await getProjectPhases(session, projectId) : [];
 

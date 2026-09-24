@@ -19,6 +19,7 @@ import {
   getProjectAssignees,
   getProjectDepth,
   getProjectOwnHoursSplit,
+  getProjectTimeTargetSplit,
   getProjectPhaseSummaries,
   getBlokHoursSummaries,
   listMyProjects,
@@ -527,6 +528,120 @@ describe("updateProjectTarget", () => {
     expect(etapeRow.targetMinutes).toBe(6000);
 
     await deleteTestProject(etape.id);
+  });
+});
+
+describe("getProjectTimeTargetSplit", () => {
+  it("rolls descendant hours up into a target set on a non-leaf Project or Etape (getProjectOwnHoursSplit alone would wrongly read zero)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id });
+
+    // All real work is logged on the leaf Blok - carpenters can only ever be
+    // assigned/scheduled onto a schedulable (leaf) project, never a parent.
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: blok.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T11:00:00Z"), // 4h = 240 minutes
+        bonusEligible: true,
+      })
+      .returning();
+
+    await updateProjectTarget(sessionFor(owner), top.id, 10 * 60);
+    await updateProjectTarget(sessionFor(owner), etape.id, 10 * 60);
+
+    try {
+      // The bug this guards: getProjectOwnHoursSplit only looks at the
+      // node's own time_entries row and would report 0 here even though
+      // 240 real minutes are logged two levels down.
+      const topOwnOnly = await getProjectOwnHoursSplit(sessionFor(owner), top.id);
+      expect(topOwnOnly.productionMinutes).toBe(0);
+
+      const topRolledUp = await getProjectTimeTargetSplit(sessionFor(owner), top.id);
+      expect(topRolledUp.productionMinutes).toBe(240);
+      expect(topRolledUp.targetMinutes).toBe(10 * 60);
+
+      const etapeRolledUp = await getProjectTimeTargetSplit(sessionFor(owner), etape.id);
+      expect(etapeRolledUp.productionMinutes).toBe(240);
+
+      const blokRolledUp = await getProjectTimeTargetSplit(sessionFor(owner), blok.id);
+      expect(blokRolledUp.productionMinutes).toBe(240);
+      expect(blokRolledUp.targetMinutes).toBeNull();
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("matches getProjectOwnHoursSplit on a leaf project (no descendants to roll up)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await updateProjectTarget(sessionFor(owner), project.id, 5 * 60);
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T09:00:00Z"),
+        bonusEligible: true,
+      })
+      .returning();
+
+    try {
+      const ownOnly = await getProjectOwnHoursSplit(sessionFor(owner), project.id);
+      const rolledUp = await getProjectTimeTargetSplit(sessionFor(owner), project.id);
+      expect(rolledUp).toEqual(ownOnly);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+    }
+  });
+
+  it("is visible identically to an assigned carpenter, against real database values", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+    await db.insert(projectAssignments).values({ projectId: etape.id, userId: carpenter.id });
+    await updateProjectTarget(sessionFor(owner), etape.id, 8 * 60);
+
+    try {
+      const ownerView = await getProjectTimeTargetSplit(sessionFor(owner), etape.id);
+      const carpenterView = await getProjectTimeTargetSplit(sessionFor(carpenter), etape.id);
+      expect(carpenterView).toEqual(ownerView);
+    } finally {
+      await deleteAllAssignmentsForProject(etape.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("rejects an unassigned carpenter", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    await expect(getProjectTimeTargetSplit(sessionFor(carpenter), project.id)).rejects.toThrow("Not authorized");
   });
 });
 

@@ -58,7 +58,7 @@ export const updateProjectTargetSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && v.trim() !== "" ? Number(v) : null))
-    .refine((v) => v === null || (Number.isFinite(v) && v >= 0), { message: "Tidsmål skal være et positivt tal" }),
+    .refine((v) => v === null || (Number.isFinite(v) && v > 0), { message: "Tidsmål skal være et positivt tal" }),
 });
 
 export function parseUpdateProjectTargetInput(formData: FormData) {

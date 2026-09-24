@@ -25,6 +25,6 @@ export function computeTimeBalance(targetMinutes: number, productionMinutes: num
     timeBalanceMinutes,
     potentialBonusMinutes: Math.max(timeBalanceMinutes, 0),
     hoursOverTargetMinutes: Math.max(-timeBalanceMinutes, 0),
-    percentUsed: (productionMinutes / targetMinutes) * 100,
+    percentUsed: targetMinutes > 0 ? (productionMinutes / targetMinutes) * 100 : 0,
   };
 }

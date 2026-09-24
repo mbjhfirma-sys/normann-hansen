@@ -42,7 +42,7 @@ export function SetTargetDialog({ projectId, targetMinutes }: { projectId: numbe
                   name="targetHours"
                   type="number"
                   step="0.5"
-                  min="0"
+                  min="0.5"
                   defaultValue={targetMinutes != null ? targetMinutes / 60 : ""}
                   placeholder="f.eks. 200"
                 />

@@ -89,6 +89,37 @@ export async function getProjectOwnHoursSplit(session: AppSession, projectId: nu
 }
 
 /**
+ * A target can be set on ANY node of the Project -> Etape -> Blok tree (see
+ * projects.targetMinutes), but carpenters can only ever be assigned to a
+ * schedulable (leaf) project - listSchedulableProjects excludes any project
+ * that is itself a parent - so a target set on a Project or Etape would
+ * always read "0 used" from getProjectOwnHoursSplit alone, even while its
+ * child rows show real rolled-up hours right next to it. This is what the
+ * time-target card actually needs: projectId's own hours PLUS every
+ * descendant's, still bounded to the fixed two-level depth (no open-ended
+ * recursion needed). targetMinutes itself is never rolled up - a target is a
+ * budget set once at one level, not summed across levels.
+ */
+export async function getProjectTimeTargetSplit(session: AppSession, projectId: number): Promise<HoursSplit & { targetMinutes: number | null }> {
+  const project = await getProjectDetail(session, projectId);
+  const children = await db.select({ id: projects.id }).from(projects).where(eq(projects.parentProjectId, projectId));
+  const childIds = children.map((c) => c.id);
+  const grandchildren =
+    childIds.length > 0 ? await db.select({ id: projects.id }).from(projects).where(inArray(projects.parentProjectId, childIds)) : [];
+  const allIds = [projectId, ...childIds, ...grandchildren.map((g) => g.id)];
+
+  const byProject = await getOwnHoursByProject(allIds);
+  const merged = allIds.reduce(
+    (acc, id) => {
+      const h = byProject.get(id)!;
+      return { productionMinutes: acc.productionMinutes + h.productionMinutes, extraMinutes: acc.extraMinutes + h.extraMinutes };
+    },
+    { productionMinutes: 0, extraMinutes: 0 }
+  );
+  return { ...toHoursSplit(merged), targetMinutes: project.targetMinutes };
+}
+
+/**
  * Etaper directly under projectId, each with a Blok's hours already merged
  * into its own (bounded one level down - Bloks can't have children of their
  * own, so this never needs to recurse further). This is what the project

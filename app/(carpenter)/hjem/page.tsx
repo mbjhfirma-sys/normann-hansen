@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/data/session";
 import { getMyDayStatus } from "@/lib/data/time-entries";
-import { listMyProjects, getProjectAssignees, getProjectOwnHoursSplit } from "@/lib/data/projects";
+import { listMyProjects, getProjectAssignees, getProjectTimeTargetSplit } from "@/lib/data/projects";
 import { getMyWeekSchedule } from "@/lib/data/schedule";
 import { getMyWeekHours } from "@/lib/data/users";
 import { getWeeklyHoursTarget } from "@/lib/data/settings";
@@ -58,13 +58,13 @@ export default async function CarpenterHomePage() {
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
   let pendingMaterialCount: number | null = null;
   let latestMaterialRequest: Awaited<ReturnType<typeof listProjectMaterialRequests>>[number] | null = null;
-  let activeProjectHours: Awaited<ReturnType<typeof getProjectOwnHoursSplit>> | null = null;
+  let activeProjectHours: Awaited<ReturnType<typeof getProjectTimeTargetSplit>> | null = null;
   if (activeProjectId) {
     const [crewResult, tasksResult, materialRequests, hoursResult] = await Promise.all([
       getProjectAssignees(session, activeProjectId),
       listTasks(session, activeProjectId),
       listProjectMaterialRequests(session, activeProjectId),
-      getProjectOwnHoursSplit(session, activeProjectId),
+      getProjectTimeTargetSplit(session, activeProjectId),
     ]);
     crew = crewResult;
     tasks = tasksResult;
