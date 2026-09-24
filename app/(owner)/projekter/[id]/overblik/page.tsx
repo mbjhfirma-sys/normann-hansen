@@ -4,6 +4,7 @@ import {
   getProjectDetail,
   getProjectAssignees,
   getProjectDepth,
+  getProjectOwnHoursSplit,
   getProjectPhaseSummaries,
   getProjectActivity,
   type ProjectActivityItem,
@@ -18,6 +19,10 @@ import { Avatar } from "@/components/ui/avatar";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
 import { StatCard } from "@/components/projects/stat-card";
 import { ExtraWorkCasesPanel } from "@/components/projects/extra-work-cases-panel";
+import { computeTimeBalance } from "@/lib/time-balance";
+import { TimeTargetCard } from "@/components/projects/time-target-card";
+import { SetTargetDialog } from "@/components/projects/set-target-dialog";
+import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -58,7 +63,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
   const projectId = Number(id);
   const session = await requireOwnerSession();
 
-  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases] = await Promise.all([
+  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases, ownHours] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
@@ -67,6 +72,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     getCopenhagenWeekdayForecast(),
     getProjectDepth(session, projectId),
     listExtraWorkCasesForProject(session, projectId),
+    getProjectOwnHoursSplit(session, projectId),
   ]);
   // A Blok (depth 2) is a leaf - it can't have its own children, so there's
   // nothing to list and no "Tilføj ..." button to offer.
@@ -100,7 +106,19 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
 
   return (
     <div className="space-y-section-gap">
+      <LiveRefresh />
       {project.description && <p className="font-body-md text-body-md text-on-surface">{project.description}</p>}
+
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1">
+          <TimeTargetCard
+            targetMinutes={ownHours.targetMinutes}
+            productionMinutes={ownHours.productionMinutes}
+            extraMinutes={ownHours.extraMinutes}
+          />
+        </div>
+        <SetTargetDialog projectId={project.id} targetMinutes={ownHours.targetMinutes} />
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon="event" label="Dage tilbage" value={daysLeftValue} sublabel={daysLeftSub} tone={daysLeftTone} />
@@ -193,6 +211,18 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
                             </p>
                           )}
                         </div>
+                        {phase.targetMinutes != null &&
+                          (() => {
+                            const balance = computeTimeBalance(phase.targetMinutes, phase.productionMinutes, phase.extraMinutes);
+                            const variant = balance.timeBalanceMinutes > 0 ? "success" : balance.timeBalanceMinutes === 0 ? "neutral" : "error";
+                            const label =
+                              balance.timeBalanceMinutes > 0
+                                ? `+${formatHours(balance.timeBalanceMinutes)}t`
+                                : balance.timeBalanceMinutes === 0
+                                  ? "På mål"
+                                  : `-${formatHours(balance.hoursOverTargetMinutes)}t`;
+                            return <Badge variant={variant}>{label}</Badge>;
+                          })()}
                         <Badge variant={phase.status === "active" ? "primary" : "neutral"}>{STATUS_LABELS[phase.status]}</Badge>
                       </div>
                     </Link>

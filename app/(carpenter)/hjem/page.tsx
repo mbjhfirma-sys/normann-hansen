@@ -1,6 +1,6 @@
 import { requireSession } from "@/lib/data/session";
 import { getMyDayStatus } from "@/lib/data/time-entries";
-import { listMyProjects, getProjectAssignees } from "@/lib/data/projects";
+import { listMyProjects, getProjectAssignees, getProjectOwnHoursSplit } from "@/lib/data/projects";
 import { getMyWeekSchedule } from "@/lib/data/schedule";
 import { getMyWeekHours } from "@/lib/data/users";
 import { getWeeklyHoursTarget } from "@/lib/data/settings";
@@ -18,6 +18,8 @@ import { TodaysTasks } from "@/components/carpenter/todays-tasks";
 import { GlanceStats } from "@/components/carpenter/glance-stats";
 import { MaterialRequestPreview, MessagePreview } from "@/components/carpenter/activity-previews";
 import { QuickActions } from "@/components/carpenter/quick-actions";
+import { TimeTargetCard } from "@/components/projects/time-target-card";
+import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 export default async function CarpenterHomePage() {
   const session = await requireSession();
@@ -56,17 +58,20 @@ export default async function CarpenterHomePage() {
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
   let pendingMaterialCount: number | null = null;
   let latestMaterialRequest: Awaited<ReturnType<typeof listProjectMaterialRequests>>[number] | null = null;
+  let activeProjectHours: Awaited<ReturnType<typeof getProjectOwnHoursSplit>> | null = null;
   if (activeProjectId) {
-    const [crewResult, tasksResult, materialRequests] = await Promise.all([
+    const [crewResult, tasksResult, materialRequests, hoursResult] = await Promise.all([
       getProjectAssignees(session, activeProjectId),
       listTasks(session, activeProjectId),
       listProjectMaterialRequests(session, activeProjectId),
+      getProjectOwnHoursSplit(session, activeProjectId),
     ]);
     crew = crewResult;
     tasks = tasksResult;
     const pending = materialRequests.filter((r) => r.status === "pending");
     pendingMaterialCount = pending.length;
     latestMaterialRequest = pending[0] ?? null;
+    activeProjectHours = hoursResult;
   }
 
   const activeProject = activeProjectId ? (myProjects.find((p) => p.id === activeProjectId) ?? null) : null;
@@ -87,6 +92,7 @@ export default async function CarpenterHomePage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <LiveRefresh />
       <header className="flex items-end justify-between gap-3">
         <div>
           <p className="font-label-md text-label-md text-on-surface-variant mb-1">{formatCopenhagenDayLabel(new Date())}</p>
@@ -125,6 +131,14 @@ export default async function CarpenterHomePage() {
       {activeProject && (
         <>
           <TodayWorkCard project={activeProject} schedule={activeSchedule} crew={crew} />
+          {activeProjectHours && (
+            <TimeTargetCard
+              compact
+              targetMinutes={activeProjectHours.targetMinutes}
+              productionMinutes={activeProjectHours.productionMinutes}
+              extraMinutes={activeProjectHours.extraMinutes}
+            />
+          )}
           <TodaysTasks tasks={tasks} />
         </>
       )}

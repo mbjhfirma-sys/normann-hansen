@@ -106,7 +106,10 @@ function dayEntryKey(projectId: number | null, extraWorkCaseId: number | null): 
  * first save of the day and any later edit - calling it again with a
  * different list just reconciles against whatever's already there.
  */
-export async function saveMyDayEntries(session: AppSession, date: string, items: DayEntryInput[]): Promise<void> {
+/** Every project id touched by the save (kept/updated/inserted or removed), so a
+ * caller can revalidate exactly the project pages whose totals just changed
+ * (e.g. a time-target balance) instead of guessing from the raw input. */
+export async function saveMyDayEntries(session: AppSession, date: string, items: DayEntryInput[]): Promise<number[]> {
   if (date !== copenhagenDateString(new Date())) {
     throw new Error("Kun dagens timer kan redigeres");
   }
@@ -132,6 +135,7 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
 
   const existingByKey = new Map(existing.map((e) => [dayEntryKey(e.projectId, e.extraWorkCaseId), e]));
   const keptKeys = new Set<string>();
+  const touchedProjectIds = new Set<number>();
 
   for (const item of items) {
     if (item.hours <= 0) continue;
@@ -163,6 +167,7 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
 
     const key = dayEntryKey(resolvedProjectId, resolvedExtraWorkCaseId);
     keptKeys.add(key);
+    touchedProjectIds.add(resolvedProjectId);
     const startedAt = copenhagenDateTimeToUTC(date, "07:00");
     const endedAt = new Date(startedAt.getTime() + item.hours * 3600000);
     const existingRow = existingByKey.get(key);
@@ -190,7 +195,10 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
         toDelete.map((e) => e.id)
       )
     );
+    for (const e of toDelete) touchedProjectIds.add(e.projectId);
   }
+
+  return [...touchedProjectIds];
 }
 
 function requireOwner(session: AppSession) {

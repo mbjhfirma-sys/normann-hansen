@@ -1,12 +1,21 @@
 import Link from "next/link";
 import { requireSession } from "@/lib/data/session";
-import { getProjectDetail, getProjectAssignees, getProjectPhases, getProjectActivity, type ProjectActivityItem } from "@/lib/data/projects";
+import {
+  getProjectDetail,
+  getProjectAssignees,
+  getProjectOwnHoursSplit,
+  getProjectPhases,
+  getProjectActivity,
+  type ProjectActivityItem,
+} from "@/lib/data/projects";
 import { listTasks } from "@/lib/data/tasks";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { copenhagenDateString, formatRelativeCopenhagen } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { StatCard } from "@/components/projects/stat-card";
+import { TimeTargetCard } from "@/components/projects/time-target-card";
+import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -43,12 +52,13 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
   const projectId = Number(id);
   const session = await requireSession();
 
-  const [project, assignees, tasks, activity, forecast] = await Promise.all([
+  const [project, assignees, tasks, activity, forecast, ownHours] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
     getProjectActivity(session, projectId),
     getCopenhagenWeekdayForecast(),
+    getProjectOwnHoursSplit(session, projectId),
   ]);
   const phases = project.parentProjectId == null ? await getProjectPhases(session, projectId) : [];
 
@@ -77,7 +87,14 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
 
   return (
     <div className="space-y-section-gap">
+      <LiveRefresh />
       {project.description && <p className="font-body-md text-body-md text-on-surface">{project.description}</p>}
+
+      <TimeTargetCard
+        targetMinutes={ownHours.targetMinutes}
+        productionMinutes={ownHours.productionMinutes}
+        extraMinutes={ownHours.extraMinutes}
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon="event" label="Dage tilbage" value={daysLeftValue} sublabel={daysLeftSub} tone={daysLeftTone} />
