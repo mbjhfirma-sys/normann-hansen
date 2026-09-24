@@ -149,6 +149,24 @@ describe("saveMyDayEntries", () => {
     expect(status.entries).toEqual([{ projectId: project.id, extraWorkCaseId: null, name: project.name, hours: 4 }]);
   });
 
+  it("auto-approves a self-registered entry immediately, so it's confirmed without waiting on the owner", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+
+    const [row] = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(row.approvalStatus).toBe("approved");
+
+    const status = await getMyDayStatus(session, today);
+    expect(status.locked).toBe(true);
+  });
+
   it("rejects normal work against a project the carpenter is not assigned to", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
@@ -204,7 +222,12 @@ describe("saveMyDayEntries", () => {
     }
   });
 
-  it("updates an existing row's hours on a second save instead of duplicating it", async () => {
+  it("updates an existing (owner-created, still-pending) row's hours instead of duplicating it", async () => {
+    // saveMyDayEntries now auto-approves on creation (see below), so a
+    // second self-registration call the same day is always blocked - but
+    // the owner can still pre-create a pending entry (createTimeEntry keeps
+    // its pending default) for a carpenter, who then reconciles it through
+    // their own TallyCard. That's the real path this now exercises.
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
     const project = await createTestProject();
@@ -212,16 +235,25 @@ describe("saveMyDayEntries", () => {
     await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
     const session = carpenterSessionFor(carpenter.id);
     const today = copenhagenDateString(new Date());
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    await db.insert(timeEntries).values({
+      userId: carpenter.id,
+      projectId: project.id,
+      type: "work",
+      startedAt,
+      endedAt: new Date(startedAt.getTime() + 4 * 3600000),
+      approvalStatus: "pending",
+    });
 
-    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
     await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 6.5 }]);
 
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
     expect(rows).toHaveLength(1);
     expect((rows[0].endedAt!.getTime() - rows[0].startedAt.getTime()) / 3600000).toBe(6.5);
+    expect(rows[0].approvalStatus).toBe("approved");
   });
 
-  it("deletes a row for an item no longer present in the submitted list", async () => {
+  it("deletes a row for an item no longer present in the submitted list (reconciling against owner-pre-created pending rows)", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });
     cleanupUsers.push(carpenter.id);
     const projectA = await createTestProject({ name: "A" });
@@ -234,11 +266,12 @@ describe("saveMyDayEntries", () => {
     ]);
     const session = carpenterSessionFor(carpenter.id);
     const today = copenhagenDateString(new Date());
-
-    await saveMyDayEntries(session, today, [
-      { projectId: projectA.id, hours: 2 },
-      { projectId: projectB.id, hours: 3 },
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    await db.insert(timeEntries).values([
+      { userId: carpenter.id, projectId: projectA.id, type: "work", startedAt, endedAt: new Date(startedAt.getTime() + 2 * 3600000), approvalStatus: "pending" },
+      { userId: carpenter.id, projectId: projectB.id, type: "work", startedAt, endedAt: new Date(startedAt.getTime() + 3 * 3600000), approvalStatus: "pending" },
     ]);
+
     await saveMyDayEntries(session, today, [{ projectId: projectA.id, hours: 2 }]);
 
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
@@ -254,8 +287,16 @@ describe("saveMyDayEntries", () => {
     await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
     const session = carpenterSessionFor(carpenter.id);
     const today = copenhagenDateString(new Date());
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    await db.insert(timeEntries).values({
+      userId: carpenter.id,
+      projectId: project.id,
+      type: "work",
+      startedAt,
+      endedAt: new Date(startedAt.getTime() + 4 * 3600000),
+      approvalStatus: "pending",
+    });
 
-    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
     await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 0 }]);
 
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
@@ -298,8 +339,36 @@ describe("saveMyDayEntries", () => {
     await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
     const session = carpenterSessionFor(carpenter.id);
     const today = copenhagenDateString(new Date());
+    const startedAt = copenhagenDateTimeToUTC(today, "07:00");
+    await db.insert(timeEntries).values({
+      userId: carpenter.id,
+      projectId: project.id,
+      type: "work",
+      startedAt,
+      endedAt: new Date(startedAt.getTime() + 4 * 3600000),
+      approvalStatus: "pending",
+    });
 
-    await saveMyDayEntries(session, today, [{ projectId: project.id, hours: 4 }]);
+    await saveMyDayEntries(session, today, []);
+
+    const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+    expect(rows).toHaveLength(0);
+  });
+
+  it("removing your only saved item still works within one save (before ever registering today - the reachable Fjern-button path)", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+    const session = carpenterSessionFor(carpenter.id);
+    const today = copenhagenDateString(new Date());
+
+    // Nothing registered yet today - add then remove happens entirely in
+    // TallyCard's local state, so the eventual single save call already
+    // carries an empty list. Confirms it doesn't throw with no pre-existing
+    // rows either (the auto-approve guard only fires when `existing` is
+    // non-empty).
     await saveMyDayEntries(session, today, []);
 
     const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, carpenter.id));
