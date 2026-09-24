@@ -1,21 +1,69 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { computeTimeBalance } from "@/lib/time-balance";
 import { Badge } from "@/components/ui/badge";
+import { LiveBadge } from "@/components/ui/live-badge";
+
+export const FLASH_DURATION_MS = 1500;
+
+/** True for FLASH_DURATION_MS right after `value` changes from a prior render
+ * (skipping the initial mount), so a live-refreshed number can draw the eye
+ * instead of silently changing in the background. */
+function useFlash(value: number): boolean {
+  const mounted = useRef(false);
+  const [flashing, setFlashing] = useState(false);
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    setFlashing(true);
+    const timeout = setTimeout(() => setFlashing(false), FLASH_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, [value]);
+
+  return flashing;
+}
 
 function formatHours(minutes: number): string {
   return (minutes / 60).toFixed(1).replace(".", ",");
 }
 
+function Stat({ label, value, flashing }: { label: string; value: string; flashing: boolean }) {
+  return (
+    <div>
+      <p className="font-label-md text-[11px] text-on-surface-variant uppercase">{label}</p>
+      <p
+        className={`font-body-md text-body-md text-on-surface font-semibold rounded transition-colors duration-700 ${flashing ? "bg-primary/10" : ""}`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}
+
 export function TimeTargetCard({
+  projectName,
   targetMinutes,
   productionMinutes,
   extraMinutes,
   compact = false,
 }: {
+  /** The project/Etape/Blok this target applies to, by name - the target is
+   * set once at a specific level of the hierarchy, so the card names it
+   * explicitly rather than relying on the surrounding page for context. */
+  projectName: string;
   targetMinutes: number | null;
   productionMinutes: number;
   extraMinutes: number;
   compact?: boolean;
 }) {
+  const targetFlash = useFlash(targetMinutes ?? 0);
+  const productionFlash = useFlash(productionMinutes);
+  const extraFlash = useFlash(extraMinutes);
+
   if (targetMinutes == null) return null;
 
   const balance = computeTimeBalance(targetMinutes, productionMinutes, extraMinutes);
@@ -31,8 +79,14 @@ export function TimeTargetCard({
 
   return (
     <div className={`bg-surface-container-lowest border border-surface-variant rounded-xl ${compact ? "p-4" : "p-5"}`}>
-      <div className="flex items-center justify-between mb-3">
-        <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">Tidsmål</h4>
+      <div className="flex items-start justify-between mb-3 gap-3">
+        <div>
+          <p className="font-body-md text-body-md text-on-surface font-semibold">{projectName}</p>
+          <div className="flex items-center gap-2 mt-0.5">
+            <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">Tidsmål</h4>
+            <LiveBadge />
+          </div>
+        </div>
         <Badge variant={badgeVariant}>{stateLabel}</Badge>
       </div>
 
@@ -41,24 +95,10 @@ export function TimeTargetCard({
       </div>
 
       <div className={`grid grid-cols-2 ${compact ? "" : "sm:grid-cols-4"} gap-3`}>
-        <div>
-          <p className="font-label-md text-[11px] text-on-surface-variant uppercase">Mål</p>
-          <p className="font-body-md text-body-md text-on-surface font-semibold">{formatHours(targetMinutes)} t</p>
-        </div>
-        <div>
-          <p className="font-label-md text-[11px] text-on-surface-variant uppercase">Brugt</p>
-          <p className="font-body-md text-body-md text-on-surface font-semibold">{formatHours(productionMinutes)} t</p>
-        </div>
-        <div>
-          <p className="font-label-md text-[11px] text-on-surface-variant uppercase">Potentiel bonus</p>
-          <p className="font-body-md text-body-md text-on-surface font-semibold">{formatHours(balance.potentialBonusMinutes)} timer</p>
-        </div>
-        {extraMinutes > 0 && (
-          <div>
-            <p className="font-label-md text-[11px] text-on-surface-variant uppercase">Ekstraarbejde</p>
-            <p className="font-body-md text-body-md text-on-surface font-semibold">{formatHours(extraMinutes)} t</p>
-          </div>
-        )}
+        <Stat label="Mål" value={`${formatHours(targetMinutes)} t`} flashing={targetFlash} />
+        <Stat label="Brugt" value={`${formatHours(productionMinutes)} t`} flashing={productionFlash} />
+        <Stat label="Potentiel bonus" value={`${formatHours(balance.potentialBonusMinutes)} timer`} flashing={productionFlash} />
+        {extraMinutes > 0 && <Stat label="Ekstraarbejde" value={`${formatHours(extraMinutes)} t`} flashing={extraFlash} />}
       </div>
 
       <p className="font-label-md text-label-md text-on-surface-variant mt-2">

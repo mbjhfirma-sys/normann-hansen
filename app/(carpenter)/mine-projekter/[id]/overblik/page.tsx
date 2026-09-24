@@ -91,6 +91,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
       {project.description && <p className="font-body-md text-body-md text-on-surface">{project.description}</p>}
 
       <TimeTargetCard
+        projectName={project.name}
         targetMinutes={ownHours.targetMinutes}
         productionMinutes={ownHours.productionMinutes}
         extraMinutes={ownHours.extraMinutes}

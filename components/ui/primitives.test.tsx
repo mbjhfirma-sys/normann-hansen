@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { Button } from "./button";
 import { Badge } from "./badge";
 import { Avatar } from "./avatar";
+import { LiveBadge } from "./live-badge";
 
 describe("Button", () => {
   it("applies the primary variant by default", () => {
@@ -20,6 +21,13 @@ describe("Badge", () => {
   it("applies the error variant styling", () => {
     render(<Badge variant="error">Forsinket</Badge>);
     expect(screen.getByText("Forsinket")).toHaveClass("bg-error-container");
+  });
+});
+
+describe("LiveBadge", () => {
+  it("shows the live-updating label and dot", () => {
+    render(<LiveBadge />);
+    expect(screen.getByText("Opdateres live")).toBeInTheDocument();
   });
 });
 

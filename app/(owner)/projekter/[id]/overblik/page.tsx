@@ -112,6 +112,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1">
           <TimeTargetCard
+            projectName={project.name}
             targetMinutes={ownHours.targetMinutes}
             productionMinutes={ownHours.productionMinutes}
             extraMinutes={ownHours.extraMinutes}

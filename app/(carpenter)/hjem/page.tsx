@@ -134,6 +134,7 @@ export default async function CarpenterHomePage() {
           {activeProjectHours && (
             <TimeTargetCard
               compact
+              projectName={activeProject.name}
               targetMinutes={activeProjectHours.targetMinutes}
               productionMinutes={activeProjectHours.productionMinutes}
               extraMinutes={activeProjectHours.extraMinutes}
