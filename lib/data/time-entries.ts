@@ -173,10 +173,7 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
     const existingRow = existingByKey.get(key);
 
     if (existingRow) {
-      // Same reasoning as the insert branch below: the carpenter actively
-      // confirming/adjusting this entry (even one the owner pre-filled as
-      // pending) through their own save is itself the act of registering it.
-      await db.update(timeEntries).set({ startedAt, endedAt, approvalStatus: "approved" }).where(eq(timeEntries.id, existingRow.id));
+      await db.update(timeEntries).set({ startedAt, endedAt }).where(eq(timeEntries.id, existingRow.id));
     } else {
       await db.insert(timeEntries).values({
         userId: session.user.id,
@@ -186,14 +183,11 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
         endedAt,
         extraWorkCaseId: resolvedExtraWorkCaseId,
         bonusEligible,
-        // Self-registered time is confirmed the moment it's saved, not held
-        // in an owner-review queue - the existing "already approved" guard
-        // above this loop then locks it against further self-edits, and
-        // from here on only the owner (unrestricted by approval status) can
-        // change or remove it. createTimeEntry (the owner's own manual
-        // entry) intentionally keeps the pending default - that queue still
-        // has a real purpose for entries the owner types in themselves.
-        approvalStatus: "approved",
+        // Stays at the schema's "pending" default - counts immediately
+        // everywhere (hours totals, targets, bonus - none of that filters
+        // on approvalStatus), but registering once must not lock the
+        // carpenter out of fixing their own mistake later the same day.
+        // Only an owner's explicit approval (approveTimeEntries) does that.
       });
     }
   }
