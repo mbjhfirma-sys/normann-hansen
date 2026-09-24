@@ -59,6 +59,12 @@ export const projects = pgTable("projects", {
   // free-text `name`, one level deeper). A third level is refused - enforced
   // in lib/data/projects.ts, not at the schema level.
   parentProjectId: integer("parent_project_id").references((): AnyPgColumn => projects.id),
+  // The bonus/time-target budget for this node (a plain project, an Etape, or
+  // a Blok - same "any level of the tree" convention as extraWorkCases.projectId).
+  // Minutes, not decimal hours, to match productionMinutes/extraMinutes below -
+  // target and actual are always compared in the same unit. Null = no target
+  // set, the time-target feature simply doesn't render for this node.
+  targetMinutes: integer("target_minutes"),
 });
 
 export const projectAssignments = pgTable("project_assignments", {

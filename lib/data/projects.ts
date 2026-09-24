@@ -45,7 +45,7 @@ export async function getProjectPhases(session: AppSession, projectId: number) {
 }
 
 export type HoursSplit = { productionMinutes: number; extraMinutes: number; totalMinutes: number };
-export type PhaseHoursSummary = { id: number; name: string; address: string; status: string } & HoursSplit;
+export type PhaseHoursSummary = { id: number; name: string; address: string; status: string; targetMinutes: number | null } & HoursSplit;
 
 /**
  * Own (not descendants') minutes for each of the given project ids, split by
@@ -82,10 +82,10 @@ function toHoursSplit(h: { productionMinutes: number; extraMinutes: number }): H
 }
 
 /** projectId's own production/extra split (its own logged hours only, no descendants). */
-export async function getProjectOwnHoursSplit(session: AppSession, projectId: number): Promise<HoursSplit> {
-  await getProjectDetail(session, projectId);
+export async function getProjectOwnHoursSplit(session: AppSession, projectId: number): Promise<HoursSplit & { targetMinutes: number | null }> {
+  const project = await getProjectDetail(session, projectId);
   const byProject = await getOwnHoursByProject([projectId]);
-  return toHoursSplit(byProject.get(projectId)!);
+  return { ...toHoursSplit(byProject.get(projectId)!), targetMinutes: project.targetMinutes };
 }
 
 /**
@@ -121,7 +121,7 @@ export async function getProjectPhaseSummaries(session: AppSession, projectId: n
       },
       { ...own }
     );
-    return { id: phase.id, name: phase.name, address: phase.address, status: phase.status, ...toHoursSplit(merged) };
+    return { id: phase.id, name: phase.name, address: phase.address, status: phase.status, targetMinutes: phase.targetMinutes, ...toHoursSplit(merged) };
   });
 }
 
@@ -136,6 +136,7 @@ export async function getBlokHoursSummaries(session: AppSession, etapeProjectId:
     name: b.name,
     address: b.address,
     status: b.status,
+    targetMinutes: b.targetMinutes,
     ...toHoursSplit(hoursById.get(b.id)!),
   }));
 }
@@ -502,6 +503,13 @@ export async function updateProjectStatus(
 ) {
   requireOwner(session);
   const [updated] = await db.update(projects).set({ status }).where(eq(projects.id, projectId)).returning();
+  if (!updated) throw new Error("Project not found");
+  return updated;
+}
+
+export async function updateProjectTarget(session: AppSession, projectId: number, targetMinutes: number | null) {
+  requireOwner(session);
+  const [updated] = await db.update(projects).set({ targetMinutes }).where(eq(projects.id, projectId)).returning();
   if (!updated) throw new Error("Project not found");
   return updated;
 }

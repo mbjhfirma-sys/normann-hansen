@@ -18,6 +18,7 @@ import {
   createProject,
   getProjectAssignees,
   getProjectDepth,
+  getProjectOwnHoursSplit,
   getProjectPhaseSummaries,
   getBlokHoursSummaries,
   listMyProjects,
@@ -25,6 +26,7 @@ import {
   getProjectActivity,
   updateProjectStatus,
   updateProject,
+  updateProjectTarget,
   deleteProject,
 } from "./projects";
 import { createExtraWorkCase } from "./extra-work";
@@ -452,6 +454,79 @@ describe("updateProject", () => {
     await expect(
       updateProject(sessionFor(owner), project.id, { name: "New Name", address: "" })
     ).rejects.toThrow("Adresse er påkrævet");
+  });
+});
+
+describe("updateProjectTarget", () => {
+  it("lets the owner set a target and read it back via getProjectOwnHoursSplit, and clear it again", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const updated = await updateProjectTarget(sessionFor(owner), project.id, 12000);
+    expect(updated.targetMinutes).toBe(12000);
+
+    const split = await getProjectOwnHoursSplit(sessionFor(owner), project.id);
+    expect(split.targetMinutes).toBe(12000);
+
+    const cleared = await updateProjectTarget(sessionFor(owner), project.id, null);
+    expect(cleared.targetMinutes).toBeNull();
+  });
+
+  it("rejects a carpenter session", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    await expect(updateProjectTarget(sessionFor(carpenter), project.id, 12000)).rejects.toThrow("Not authorized");
+  });
+
+  it("is visible to an assigned carpenter's own read, matching the owner's real database value", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await db.insert(projectAssignments).values({ projectId: project.id, userId: carpenter.id });
+
+    await updateProjectTarget(sessionFor(owner), project.id, 12000);
+
+    const ownerView = await getProjectOwnHoursSplit(sessionFor(owner), project.id);
+    const carpenterView = await getProjectOwnHoursSplit(sessionFor(carpenter), project.id);
+    expect(carpenterView.targetMinutes).toBe(ownerView.targetMinutes);
+  });
+
+  it("rejects an unassigned carpenter's read", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    await updateProjectTarget(sessionFor(owner), project.id, 12000);
+
+    await expect(getProjectOwnHoursSplit(sessionFor(carpenter), project.id)).rejects.toThrow("Not authorized");
+  });
+
+  it("has no target by default (null), and surfaces on phase/blok summaries once set", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
+
+    const defaultSplit = await getProjectOwnHoursSplit(sessionFor(owner), etape.id);
+    expect(defaultSplit.targetMinutes).toBeNull();
+
+    await updateProjectTarget(sessionFor(owner), etape.id, 6000);
+    const phases = await getProjectPhaseSummaries(sessionFor(owner), top.id);
+    const etapeRow = phases.find((p) => p.id === etape.id)!;
+    expect(etapeRow.targetMinutes).toBe(6000);
+
+    await deleteTestProject(etape.id);
   });
 });
 
