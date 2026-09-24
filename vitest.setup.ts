@@ -4,7 +4,9 @@ import { afterEach } from "vitest";
 
 // jsdom doesn't implement scrollIntoView (throws "not implemented") - components
 // that auto-scroll a message thread to the latest entry need this stubbed out.
-if (!Element.prototype.scrollIntoView) {
+// Guarded because tests that opt into the "node" environment (e.g. auth.test.ts)
+// have no DOM globals at all.
+if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = function scrollIntoView() {};
 }
 

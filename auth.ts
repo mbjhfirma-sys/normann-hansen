@@ -9,7 +9,7 @@ import { normalizeUsername } from "@/lib/username";
 import { registerLoginFailure, isLockedOut } from "@/lib/login-rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  trustHost: process.env.NODE_ENV === "development",
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   providers: [
