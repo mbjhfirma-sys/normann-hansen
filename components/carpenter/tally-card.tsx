@@ -75,7 +75,11 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
 
   const availableCatalog = catalog.filter((c) => !rows.some((r) => r.key === c.key));
   const total = rows.reduce((sum, r) => sum + r.hours, 0);
-  const canSave = total > 0;
+  // Also true once savedRows is non-empty: removing your only (or last)
+  // saved entry brings total to 0, but that removal still needs to reach
+  // the server - disabling Save at that point would strand it as a
+  // local-only change that reappears next time the page loads.
+  const canSave = total > 0 || savedRows.length > 0;
 
   function addItem(item: CatalogItem) {
     setRows((prev) => [...prev, { ...item, hours: 1 }]);
@@ -103,9 +107,13 @@ export function TallyCard({ status, savedEntries, locked, ownerName, myProjects,
     startTransition(async () => {
       try {
         await saveMyDayEntriesAction(items);
-        setSavedRows(rows.filter((r) => r.hours > 0));
-        setEditing(false);
-        showToast("Timer gemt");
+        const kept = rows.filter((r) => r.hours > 0);
+        setSavedRows(kept);
+        // Stay on the (now empty) edit view instead of a "Gemt: 0,0t i dag"
+        // summary, which would read as if 0 hours were deliberately logged
+        // rather than everything having just been removed.
+        setEditing(kept.length === 0);
+        showToast(kept.length === 0 ? "Timer fjernet" : "Timer gemt");
         router.refresh();
       } catch {
         showToast("Kunne ikke gemme timer", "error");

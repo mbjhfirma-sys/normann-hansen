@@ -126,6 +126,22 @@ describe("TallyCard", () => {
     expect(screen.getAllByText("6,0t")).toHaveLength(2);
   });
 
+  it("lets the user remove their only saved entry and actually persists the removal (not stuck with Gem disabled)", async () => {
+    renderCard({
+      status: "logged",
+      savedEntries: [{ projectId: 1, extraWorkCaseId: null, name: "Villavej 12", hours: 4 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rediger timer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fjern" }));
+
+    expect(screen.queryByText("Villavej 12")).not.toBeInTheDocument();
+    const saveButton = screen.getByRole("button", { name: "Gem timer for i dag" });
+    expect(saveButton).not.toBeDisabled();
+
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(saveMyDayEntriesAction).toHaveBeenCalledWith([]));
+  });
+
   it("renders a locked, read-only view with no steppers or picker when locked", () => {
     renderCard({
       status: "logged",
