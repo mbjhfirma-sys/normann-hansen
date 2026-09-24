@@ -1,0 +1,30 @@
+export type TimeBalance = {
+  targetMinutes: number;
+  productionMinutes: number;
+  extraMinutes: number;
+  totalActualMinutes: number;
+  timeBalanceMinutes: number;
+  potentialBonusMinutes: number;
+  hoursOverTargetMinutes: number;
+  percentUsed: number;
+};
+
+/**
+ * targetMinutes - productionMinutes, signed and unclamped so it keeps
+ * counting past zero instead of stopping there. extraMinutes never enters
+ * this formula - it only contributes to totalActualMinutes - so extra work
+ * can never move the balance either direction.
+ */
+export function computeTimeBalance(targetMinutes: number, productionMinutes: number, extraMinutes: number): TimeBalance {
+  const timeBalanceMinutes = targetMinutes - productionMinutes;
+  return {
+    targetMinutes,
+    productionMinutes,
+    extraMinutes,
+    totalActualMinutes: productionMinutes + extraMinutes,
+    timeBalanceMinutes,
+    potentialBonusMinutes: Math.max(timeBalanceMinutes, 0),
+    hoursOverTargetMinutes: Math.max(-timeBalanceMinutes, 0),
+    percentUsed: (productionMinutes / targetMinutes) * 100,
+  };
+}
