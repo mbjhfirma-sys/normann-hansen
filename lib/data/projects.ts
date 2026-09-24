@@ -356,12 +356,48 @@ export async function getProjectDepth(session: AppSession, projectId: number): P
   return parent.parentProjectId == null ? 1 : 2;
 }
 
+/**
+ * projectId itself, plus every node a carpenter assignment there should also
+ * grant visibility into: ancestors (so being assigned to a Blok lets you see
+ * its Etape and top-level Project - real scheduling only ever assigns at the
+ * leaf, per listSchedulableProjects) and descendants (so a Project or Etape
+ * assignment, however it arose, sees its own Etaper/Blokke). Bounded to two
+ * hops each way - the tree itself is capped at Project -> Etape -> Blok, so
+ * this never needs open-ended recursion.
+ */
+async function projectAndRelatedIds(projectId: number): Promise<number[]> {
+  const [project] = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+  if (!project) return [projectId];
+
+  const ids = new Set<number>([projectId]);
+
+  let current = project;
+  for (let hop = 0; hop < 2 && current.parentProjectId != null; hop++) {
+    const parentId = current.parentProjectId;
+    ids.add(parentId);
+    const [parent] = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects).where(eq(projects.id, parentId)).limit(1);
+    if (!parent) break;
+    current = parent;
+  }
+
+  const children = await db.select({ id: projects.id }).from(projects).where(eq(projects.parentProjectId, projectId));
+  const childIds = children.map((c) => c.id);
+  for (const id of childIds) ids.add(id);
+  if (childIds.length > 0) {
+    const grandchildren = await db.select({ id: projects.id }).from(projects).where(inArray(projects.parentProjectId, childIds));
+    for (const g of grandchildren) ids.add(g.id);
+  }
+
+  return [...ids];
+}
+
 export async function getProjectDetail(session: AppSession, projectId: number) {
   if (session.user.role !== "owner") {
+    const candidateIds = await projectAndRelatedIds(projectId);
     const [assignment] = await db
       .select()
       .from(projectAssignments)
-      .where(and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, session.user.id)))
+      .where(and(inArray(projectAssignments.projectId, candidateIds), eq(projectAssignments.userId, session.user.id)))
       .limit(1);
     if (!assignment) throw new Error("Not authorized");
   }

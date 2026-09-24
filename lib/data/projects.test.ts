@@ -18,6 +18,7 @@ import {
   createProject,
   getProjectAssignees,
   getProjectDepth,
+  getProjectDetail,
   getProjectOwnHoursSplit,
   getProjectTimeTargetSplit,
   getProjectPhaseSummaries,
@@ -153,6 +154,80 @@ describe("getProjectDepth", () => {
       await deleteTestProject(blok.id);
       await deleteTestProject(etape.id);
     }
+  });
+});
+
+describe("getProjectDetail", () => {
+  it("lets a carpenter assigned only to a Blok also view its parent Etape and grandparent Project (not just the Blok itself)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject({ name: "Søndervænget" });
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape 1", parentProjectId: top.id });
+    const blok5 = await createProject(sessionFor(owner), { name: "Blok 5", parentProjectId: etape.id });
+    // Matches how real scheduling assigns a carpenter: only to the specific
+    // leaf (schedulable) project they're booked onto.
+    await db.insert(projectAssignments).values({ projectId: blok5.id, userId: carpenter.id });
+
+    try {
+      await expect(getProjectDetail(sessionFor(carpenter), blok5.id)).resolves.toMatchObject({ name: "Blok 5" });
+      await expect(getProjectDetail(sessionFor(carpenter), etape.id)).resolves.toMatchObject({ name: "Etape 1" });
+      await expect(getProjectDetail(sessionFor(carpenter), top.id)).resolves.toMatchObject({ name: "Søndervænget" });
+    } finally {
+      await deleteAllAssignmentsForProject(blok5.id);
+      await deleteTestProject(blok5.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("does not let that same carpenter view an unrelated sibling Blok under the same Etape", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape 1", parentProjectId: top.id });
+    const blok5 = await createProject(sessionFor(owner), { name: "Blok 5", parentProjectId: etape.id });
+    const blok1 = await createProject(sessionFor(owner), { name: "Blok 1", parentProjectId: etape.id });
+    await db.insert(projectAssignments).values({ projectId: blok5.id, userId: carpenter.id });
+
+    try {
+      await expect(getProjectDetail(sessionFor(carpenter), blok1.id)).rejects.toThrow("Not authorized");
+    } finally {
+      await deleteAllAssignmentsForProject(blok5.id);
+      await deleteTestProject(blok5.id);
+      await deleteTestProject(blok1.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("still rejects a carpenter with no assignment anywhere in the tree", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const etape = await createProject(sessionFor(owner), { name: "Etape 1", parentProjectId: top.id });
+
+    try {
+      await expect(getProjectDetail(sessionFor(carpenter), etape.id)).rejects.toThrow("Not authorized");
+      await expect(getProjectDetail(sessionFor(carpenter), top.id)).rejects.toThrow("Not authorized");
+    } finally {
+      await deleteTestProject(etape.id);
+    }
+  });
+
+  it("still lets an owner view anything regardless of assignment", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    await expect(getProjectDetail(sessionFor(owner), project.id)).resolves.toMatchObject({ id: project.id });
   });
 });
 
