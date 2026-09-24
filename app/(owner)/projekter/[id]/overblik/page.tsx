@@ -12,6 +12,7 @@ import {
 import { listTasks } from "@/lib/data/tasks";
 import { getTodayTeamStatus } from "@/lib/data/time-entries";
 import { listExtraWorkCasesForProject } from "@/lib/data/extra-work";
+import { getBonusRatePerHour } from "@/lib/data/settings";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { copenhagenDateString, formatRelativeCopenhagen } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +64,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
   const projectId = Number(id);
   const session = await requireOwnerSession();
 
-  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases, ownHours] = await Promise.all([
+  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases, ownHours, bonusRatePerHour] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
@@ -73,6 +74,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     getProjectDepth(session, projectId),
     listExtraWorkCasesForProject(session, projectId),
     getProjectTimeTargetSplit(session, projectId),
+    getBonusRatePerHour(session),
   ]);
   // A Blok (depth 2) is a leaf - it can't have its own children, so there's
   // nothing to list and no "Tilføj ..." button to offer.
@@ -116,6 +118,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
             targetMinutes={ownHours.targetMinutes}
             productionMinutes={ownHours.productionMinutes}
             extraMinutes={ownHours.extraMinutes}
+            bonusRatePerHour={bonusRatePerHour}
           />
         </div>
         <SetTargetDialog projectId={project.id} targetMinutes={ownHours.targetMinutes} />

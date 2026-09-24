@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
-import { updateCompanySettings, updateWeeklyHoursTarget, updatePassword, updateOwnProfile } from "@/lib/data/settings";
+import { updateCompanySettings, updateWeeklyHoursTarget, updateBonusRatePerHour, updatePassword, updateOwnProfile } from "@/lib/data/settings";
 import { createExternalContact, deleteExternalContact } from "@/lib/data/external-contacts";
 import {
   parseCompanySettingsInput,
   parseChangePasswordInput,
   parseWorkHoursInput,
+  parseBonusRateInput,
   parseOwnProfileInput,
   parseExternalContactInput,
 } from "./validation";
@@ -37,6 +38,23 @@ export async function updateWorkHoursAction(formData: FormData): Promise<Setting
   revalidatePath("/indstillinger");
   revalidatePath("/kalender");
   revalidatePath("/medarbejdere");
+  return {};
+}
+
+export async function updateBonusRateAction(formData: FormData): Promise<SettingsActionResult> {
+  const parsed = parseBonusRateInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  await updateBonusRatePerHour(session, parsed.data.bonusRatePerHour);
+  revalidatePath("/indstillinger");
+  // A company-wide rate, not per-project, so revalidate the whole dynamic
+  // segment rather than one specific project id.
+  revalidatePath("/projekter/[id]", "layout");
+  revalidatePath("/mine-projekter/[id]", "layout");
+  revalidatePath("/hjem");
   return {};
 }
 

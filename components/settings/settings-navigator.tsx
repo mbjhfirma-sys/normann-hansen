@@ -5,11 +5,12 @@ import { CompanySettingsForm } from "./company-settings-form";
 import { AccountForm } from "./account-form";
 import { PasswordForm } from "./password-form";
 import { WorkHoursForm } from "./work-hours-form";
+import { BonusRateForm } from "./bonus-rate-form";
 import { IntegrationsPanel } from "./integrations-panel";
 import { ExternalContactsPanel } from "./external-contacts-panel";
 import { updatePasswordAction } from "@/app/(owner)/indstillinger/actions";
 
-type Section = "firma" | "konto" | "sikkerhed" | "arbejdstid" | "kontakter" | "integrationer";
+type Section = "firma" | "konto" | "sikkerhed" | "arbejdstid" | "bonus" | "kontakter" | "integrationer";
 
 const SECTIONS: { key: Section; label: string; icon: string; title: string; description: string }[] = [
   { key: "firma", label: "Firma", icon: "domain", title: "Firmaoplysninger", description: "Vises på fakturaer og i appens header." },
@@ -21,6 +22,13 @@ const SECTIONS: { key: Section; label: string; icon: string; title: string; desc
     icon: "schedule",
     title: "Arbejdstid & kapacitet",
     description: "Det ugentlige timemål virksomheden planlægger ud fra.",
+  },
+  {
+    key: "bonus",
+    label: "Bonus",
+    icon: "payments",
+    title: "Bonusrate",
+    description: "Kronebeløbet pr. potentiel bonustime på tidsmål-visningen.",
   },
   {
     key: "kontakter",
@@ -54,11 +62,13 @@ interface ExternalContact {
 export function SettingsNavigator({
   companySettings,
   weeklyHoursTarget,
+  bonusRatePerHour,
   profile,
   externalContacts,
 }: {
   companySettings: CompanySettings | null;
   weeklyHoursTarget: number;
+  bonusRatePerHour: number;
   profile: OwnProfile;
   externalContacts: ExternalContact[];
 }) {
@@ -93,6 +103,7 @@ export function SettingsNavigator({
         {active === "konto" && <AccountForm profile={profile} />}
         {active === "sikkerhed" && <PasswordForm action={updatePasswordAction} />}
         {active === "arbejdstid" && <WorkHoursForm weeklyHoursTarget={weeklyHoursTarget} />}
+        {active === "bonus" && <BonusRateForm bonusRatePerHour={bonusRatePerHour} />}
         {active === "kontakter" && <ExternalContactsPanel contacts={externalContacts} />}
         {active === "integrationer" && <IntegrationsPanel />}
       </div>

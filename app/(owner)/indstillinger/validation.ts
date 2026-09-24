@@ -30,6 +30,16 @@ export function parseWorkHoursInput(formData: FormData) {
   });
 }
 
+export const bonusRateSchema = z.object({
+  bonusRatePerHour: z.coerce.number().min(0, "Skal være mindst 0 kr").max(10000, "Skal være højst 10.000 kr"),
+});
+
+export function parseBonusRateInput(formData: FormData) {
+  return bonusRateSchema.safeParse({
+    bonusRatePerHour: formData.get("bonusRatePerHour"),
+  });
+}
+
 export const ownProfileSchema = z.object({
   name: z.string().min(1, "Navn er påkrævet"),
   username: z.string().min(1, "Brugernavn er påkrævet"),

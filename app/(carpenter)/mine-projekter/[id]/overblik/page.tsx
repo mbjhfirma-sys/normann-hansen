@@ -10,6 +10,7 @@ import {
   type ProjectActivityItem,
 } from "@/lib/data/projects";
 import { listTasks } from "@/lib/data/tasks";
+import { getBonusRatePerHour } from "@/lib/data/settings";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { copenhagenDateString, formatRelativeCopenhagen } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
@@ -53,7 +54,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
   const projectId = Number(id);
   const session = await requireSession();
 
-  const [project, assignees, tasks, activity, forecast, ownHours, depth] = await Promise.all([
+  const [project, assignees, tasks, activity, forecast, ownHours, depth, bonusRatePerHour] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
@@ -61,6 +62,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
     getCopenhagenWeekdayForecast(),
     getProjectTimeTargetSplit(session, projectId),
     getProjectDepth(session, projectId),
+    getBonusRatePerHour(session),
   ]);
   // A Blok (depth 2) is a leaf - matches the owner's equivalent page. Was
   // previously gated on parentProjectId == null, which only ever fetched
@@ -101,6 +103,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
         targetMinutes={ownHours.targetMinutes}
         productionMinutes={ownHours.productionMinutes}
         extraMinutes={ownHours.extraMinutes}
+        bonusRatePerHour={bonusRatePerHour}
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

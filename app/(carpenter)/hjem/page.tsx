@@ -3,7 +3,7 @@ import { getMyDayStatus } from "@/lib/data/time-entries";
 import { listMyProjects, getProjectAssignees, getProjectTimeTargetSplit } from "@/lib/data/projects";
 import { getMyWeekSchedule } from "@/lib/data/schedule";
 import { getMyWeekHours } from "@/lib/data/users";
-import { getWeeklyHoursTarget } from "@/lib/data/settings";
+import { getWeeklyHoursTarget, getBonusRatePerHour } from "@/lib/data/settings";
 import { listTasks } from "@/lib/data/tasks";
 import { listProjectMaterialRequests } from "@/lib/data/materials";
 import { listMyOpenExtraWorkCases } from "@/lib/data/extra-work";
@@ -26,13 +26,14 @@ export default async function CarpenterHomePage() {
   const today = copenhagenDateString(new Date());
   const weekStart = getMondayOf(new Date());
 
-  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, unread, forecast, ownerContact, openExtraWorkCases] =
+  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, bonusRatePerHour, unread, forecast, ownerContact, openExtraWorkCases] =
     await Promise.all([
       getMyDayStatus(session),
       listMyProjects(session),
       getMyWeekSchedule(session, weekStart),
       getMyWeekHours(session, weekStart),
       getWeeklyHoursTarget(session),
+      getBonusRatePerHour(session),
       getUnreadSummary(session),
       getCopenhagenWeekdayForecast(),
       getOwnerContact(session),
@@ -142,6 +143,7 @@ export default async function CarpenterHomePage() {
           targetMinutes={split.targetMinutes}
           productionMinutes={split.productionMinutes}
           extraMinutes={split.extraMinutes}
+          bonusRatePerHour={bonusRatePerHour}
         />
       ))}
 
