@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCreateCarpenterInput, parseResetPasswordInput } from "./validation";
+import { parseCreateCarpenterInput, parseResetPasswordInput, parseUpdateUsernameInput } from "./validation";
 
 function formDataFrom(values: Record<string, string>): FormData {
   const fd = new FormData();
@@ -53,6 +53,24 @@ describe("parseResetPasswordInput", () => {
 
   it("rejects a too-short password", () => {
     const result = parseResetPasswordInput(formDataFrom({ newPassword: "abc", confirmPassword: "abc" }));
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("parseUpdateUsernameInput", () => {
+  it("accepts a valid username, normalized to lowercase and trimmed", () => {
+    const result = parseUpdateUsernameInput(formDataFrom({ username: "  Mads  " }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.username).toBe("mads");
+  });
+
+  it("rejects a too-short username", () => {
+    const result = parseUpdateUsernameInput(formDataFrom({ username: "ab" }));
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a username with invalid characters", () => {
+    const result = parseUpdateUsernameInput(formDataFrom({ username: "mads jensen!" }));
     expect(result.success).toBe(false);
   });
 });

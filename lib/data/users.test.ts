@@ -14,6 +14,7 @@ import {
   getCarpenter,
   createCarpenter,
   resetCarpenterPassword,
+  updateCarpenterUsername,
   getEmployeeWeekHours,
   getMyWeekHours,
   getEmployeeProjects,
@@ -148,6 +149,78 @@ describe("resetCarpenterPassword", () => {
     cleanupUsers.push(owner.id);
 
     await expect(resetCarpenterPassword(ownerSession(owner.id), owner.id, "new-password")).rejects.toThrow("Employee not found");
+  });
+});
+
+describe("updateCarpenterUsername", () => {
+  it("lets the owner rename a carpenter's username (normalized: trimmed, lowercased)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const newUsername = `renamed_${Date.now()}`;
+
+    const updated = await updateCarpenterUsername(ownerSession(owner.id), carpenter.id, `  ${newUsername.toUpperCase()}  `);
+    expect(updated.username).toBe(newUsername);
+
+    const [row] = await db.select().from(users).where(eq(users.id, carpenter.id));
+    expect(row.username).toBe(newUsername);
+  });
+
+  it("allows saving the same username back unchanged (doesn't collide with itself)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    const updated = await updateCarpenterUsername(ownerSession(owner.id), carpenter.id, carpenter.username);
+    expect(updated.username).toBe(carpenter.username);
+  });
+
+  it("rejects a duplicate username already used by someone else", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenterA = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterA.id);
+    const carpenterB = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterB.id);
+
+    await expect(updateCarpenterUsername(ownerSession(owner.id), carpenterA.id, carpenterB.username)).rejects.toThrow(
+      "allerede i brug"
+    );
+  });
+
+  it("rejects an invalid username", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    await expect(updateCarpenterUsername(ownerSession(owner.id), carpenter.id, "ab")).rejects.toThrow();
+    await expect(updateCarpenterUsername(ownerSession(owner.id), carpenter.id, "has space")).rejects.toThrow();
+  });
+
+  it("rejects a carpenter session, including renaming their own or another carpenter's username", async () => {
+    const carpenterA = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterA.id);
+    const carpenterB = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterB.id);
+
+    await expect(updateCarpenterUsername(carpenterSession(carpenterA.id), carpenterB.id, "x_new_name")).rejects.toThrow(
+      "Not authorized"
+    );
+    await expect(updateCarpenterUsername(carpenterSession(carpenterA.id), carpenterA.id, "x_new_name")).rejects.toThrow(
+      "Not authorized"
+    );
+  });
+
+  it("rejects renaming the owner's own account through this path", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+
+    await expect(updateCarpenterUsername(ownerSession(owner.id), owner.id, "new_owner_name")).rejects.toThrow(
+      "Employee not found"
+    );
   });
 });
 

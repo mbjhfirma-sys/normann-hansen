@@ -58,6 +58,34 @@ export async function resetCarpenterPassword(session: AppSession, userId: number
   await db.update(users).set({ passwordHash }).where(eq(users.id, carpenter.id));
 }
 
+/** Owner-only: rename an employee's login username (same validation as createCarpenter/updateOwnProfile). */
+export async function updateCarpenterUsername(session: AppSession, userId: number, newUsername: string) {
+  requireOwner(session);
+  const [carpenter] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.role, "carpenter")))
+    .limit(1);
+  if (!carpenter) throw new Error("Employee not found");
+
+  const username = normalizeUsername(newUsername);
+  if (!isValidUsername(username)) {
+    throw new Error("Brugernavn skal være 3-30 tegn (kun bogstaver, tal og understreg)");
+  }
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
+  if (existing && existing.id !== carpenter.id) {
+    throw new Error("Brugernavnet er allerede i brug");
+  }
+
+  const [updated] = await db
+    .update(users)
+    .set({ username })
+    .where(eq(users.id, carpenter.id))
+    .returning({ id: users.id, username: users.username });
+  return updated;
+}
+
 export async function getCarpenter(session: AppSession, userId: number) {
   requireOwner(session);
   const [carpenter] = await db

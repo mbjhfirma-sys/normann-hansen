@@ -36,3 +36,19 @@ export function parseResetPasswordInput(formData: FormData) {
     confirmPassword: formData.get("confirmPassword"),
   });
 }
+
+export const updateUsernameSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3, "Brugernavn skal være mindst 3 tegn")
+    .max(30, "Brugernavn må højst være 30 tegn")
+    .regex(/^[a-z0-9_]+$/, "Brugernavn må kun indeholde bogstaver, tal og understreg"),
+});
+
+export function parseUpdateUsernameInput(formData: FormData) {
+  return updateUsernameSchema.safeParse({
+    username: formData.get("username"),
+  });
+}
