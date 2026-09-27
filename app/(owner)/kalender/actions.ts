@@ -5,6 +5,7 @@ import { requireOwnerSession } from "@/lib/data/session";
 import { createScheduleEntry, moveScheduleEntry, deleteScheduleEntry, copyPreviousWeekSchedule } from "@/lib/data/schedule";
 import { listProjects } from "@/lib/data/projects";
 import { listCarpenters } from "@/lib/data/users";
+import { notifyChange } from "@/lib/realtime";
 
 type ScheduleEntryInput = { projectId: number; userId: number; date: string; startTime: string; endTime: string };
 type RequireOwnerSession = Awaited<ReturnType<typeof requireOwnerSession>>;
@@ -40,6 +41,7 @@ export async function createScheduleEntryAction(data: ScheduleEntryInput) {
   const session = await requireOwnerSession();
   const entry = await createScheduleEntry(session, data);
   revalidatePath("/kalender");
+  notifyChange();
   return enrich(session, entry);
 }
 
@@ -47,6 +49,7 @@ export async function moveScheduleEntryAction(entryId: number, changes: Partial<
   const session = await requireOwnerSession();
   const entry = await moveScheduleEntry(session, entryId, changes);
   revalidatePath("/kalender");
+  notifyChange();
   return enrich(session, entry);
 }
 
@@ -54,6 +57,7 @@ export async function deleteScheduleEntryAction(entryId: number) {
   const session = await requireOwnerSession();
   await deleteScheduleEntry(session, entryId);
   revalidatePath("/kalender");
+  notifyChange();
 }
 
 export async function copyPreviousWeekAction(weekStart: string) {
@@ -61,5 +65,6 @@ export async function copyPreviousWeekAction(weekStart: string) {
   const { created } = await copyPreviousWeekSchedule(session, weekStart);
   const [projects, carpenters] = await Promise.all([listProjects(session), listCarpenters(session)]);
   revalidatePath("/kalender");
+  notifyChange();
   return { created: created.map((entry) => enrichWith(projects, carpenters, entry)) };
 }
