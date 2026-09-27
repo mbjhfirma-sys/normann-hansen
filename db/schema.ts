@@ -41,6 +41,9 @@ export const users = pgTable("users", {
   // A single cursor (not per-notification-id) - same simple pattern as
   // messageReadCursors, sized to what the bell actually needs.
   notificationsReadAt: timestamp("notifications_read_at"),
+  // Null until the user dismisses the one-time welcome dialog shown on their
+  // first login after it shipped - set once, never cleared.
+  welcomeSeenAt: timestamp("welcome_seen_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

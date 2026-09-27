@@ -2,8 +2,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { OwnerShell } from "@/components/owner-shell";
 import { ToastProvider } from "@/components/ui/toast";
+import { WelcomeDialog } from "@/components/welcome-dialog";
 import { getNotifications } from "@/lib/data/notifications";
 import { getUnreadSummary } from "@/lib/data/messages";
+import { getMyWelcomeStatus } from "@/lib/data/users";
 import type { AppSession } from "@/lib/data/session";
 
 export default async function OwnerLayout({ children }: { children: React.ReactNode }) {
@@ -12,13 +14,15 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
     redirect("/login");
   }
 
-  const [notifications, unread] = await Promise.all([
+  const [notifications, unread, welcome] = await Promise.all([
     getNotifications(session as AppSession),
     getUnreadSummary(session as AppSession),
+    getMyWelcomeStatus(session as AppSession),
   ]);
 
   return (
     <ToastProvider>
+      <WelcomeDialog show={!welcome.hasSeenWelcome} />
       <OwnerShell
         userName={session.user.name ?? ""}
         notifications={notifications}

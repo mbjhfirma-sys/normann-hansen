@@ -18,6 +18,8 @@ import {
   getEmployeeWeekHours,
   getMyWeekHours,
   getEmployeeProjects,
+  getMyWelcomeStatus,
+  markWelcomeSeen,
 } from "./users";
 import { verifyPassword } from "@/lib/password";
 import type { AppSession } from "./session";
@@ -309,6 +311,23 @@ describe("getMyWeekHours", () => {
     expect(result.days[0].label).toBe("Mandag");
     expect(result.days[0].totalMinutes).toBe(480);
     expect(result.totalMinutes).toBe(480);
+  });
+});
+
+describe("getMyWelcomeStatus / markWelcomeSeen", () => {
+  it("is unseen for a new user, then seen after marking, for either role", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+
+    expect((await getMyWelcomeStatus(ownerSession(owner.id))).hasSeenWelcome).toBe(false);
+    expect((await getMyWelcomeStatus(carpenterSession(carpenter.id))).hasSeenWelcome).toBe(false);
+
+    await markWelcomeSeen(ownerSession(owner.id));
+    expect((await getMyWelcomeStatus(ownerSession(owner.id))).hasSeenWelcome).toBe(true);
+    // Marking the owner's own dialog seen must not affect the carpenter's.
+    expect((await getMyWelcomeStatus(carpenterSession(carpenter.id))).hasSeenWelcome).toBe(false);
   });
 });
 

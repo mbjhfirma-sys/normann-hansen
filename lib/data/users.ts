@@ -150,6 +150,21 @@ export async function getMyWeekHours(session: AppSession, weekStart: string) {
   return computeWeekHours(session.user.id, weekStart);
 }
 
+/** Self-scoped: has the caller dismissed the one-time welcome dialog yet? */
+export async function getMyWelcomeStatus(session: AppSession) {
+  const [row] = await db
+    .select({ welcomeSeenAt: users.welcomeSeenAt })
+    .from(users)
+    .where(eq(users.id, session.user.id))
+    .limit(1);
+  return { hasSeenWelcome: row?.welcomeSeenAt != null };
+}
+
+/** Self-scoped: record that the caller has dismissed the welcome dialog, so it never shows again. */
+export async function markWelcomeSeen(session: AppSession) {
+  await db.update(users).set({ welcomeSeenAt: new Date() }).where(eq(users.id, session.user.id));
+}
+
 export async function getEmployeeProjects(session: AppSession, userId: number) {
   requireOwner(session);
   return db
