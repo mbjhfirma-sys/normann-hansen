@@ -6,6 +6,7 @@ import { requireSession } from "@/lib/data/session";
 import { createProjectPhoto } from "@/lib/data/photos";
 import { isLikelyImageFile } from "@/lib/is-likely-image-file";
 import { compressImage } from "@/lib/compress-image";
+import { notifyChange } from "@/lib/realtime";
 
 export async function uploadPhotoAction(projectId: number, formData: FormData) {
   const session = await requireSession();
@@ -29,4 +30,5 @@ export async function uploadPhotoAction(projectId: number, formData: FormData) {
 
   await createProjectPhoto(session, projectId, { blobUrl: blob.url, note: note || undefined });
   revalidatePath(`/mine-projekter/${projectId}/kvalitetssikring`);
+  notifyChange();
 }

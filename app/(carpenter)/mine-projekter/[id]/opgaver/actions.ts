@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/data/session";
 import { updateTaskStatus } from "@/lib/data/tasks";
+import { notifyChange } from "@/lib/realtime";
 
 export async function toggleTaskStatusAction(
   projectId: number,
@@ -13,4 +14,5 @@ export async function toggleTaskStatusAction(
   await updateTaskStatus(session, taskId, status);
   revalidatePath(`/mine-projekter/${projectId}/opgaver`);
   revalidatePath(`/mine-projekter/${projectId}/overblik`);
+  notifyChange();
 }
