@@ -17,7 +17,6 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { StatCard } from "@/components/projects/stat-card";
 import { TimeTargetCard } from "@/components/projects/time-target-card";
-import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -95,7 +94,6 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
 
   return (
     <div className="space-y-section-gap">
-      <LiveRefresh />
       {project.description && <p className="font-body-md text-body-md text-on-surface">{project.description}</p>}
 
       <TimeTargetCard

@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { OwnerShell } from "@/components/owner-shell";
 import { ToastProvider } from "@/components/ui/toast";
 import { WelcomeDialog } from "@/components/welcome-dialog";
+import { LiveUpdates } from "@/components/live-updates";
 import { getNotifications } from "@/lib/data/notifications";
 import { getUnreadSummary } from "@/lib/data/messages";
 import { getMyWelcomeStatus } from "@/lib/data/users";
@@ -23,6 +24,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   return (
     <ToastProvider>
       <WelcomeDialog show={!welcome.hasSeenWelcome} />
+      <LiveUpdates />
       <OwnerShell
         userName={session.user.name ?? ""}
         notifications={notifications}

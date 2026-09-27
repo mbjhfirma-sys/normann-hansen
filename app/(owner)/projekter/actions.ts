@@ -29,7 +29,11 @@ export async function createProjectAction(formData: FormData): Promise<CreatePro
   }
 
   const session = await requireOwnerSession();
-  await createProject(session, parsed.data);
+  try {
+    await createProject(session, parsed.data);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke oprette projekt" };
+  }
   revalidatePath("/projekter");
   if (parsed.data.parentProjectId != null) {
     revalidatePath(`/projekter/${parsed.data.parentProjectId}`);

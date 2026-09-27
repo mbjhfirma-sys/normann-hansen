@@ -19,7 +19,6 @@ import { GlanceStats } from "@/components/carpenter/glance-stats";
 import { MaterialRequestPreview, MessagePreview } from "@/components/carpenter/activity-previews";
 import { QuickActions } from "@/components/carpenter/quick-actions";
 import { TimeTargetCard } from "@/components/projects/time-target-card";
-import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 export default async function CarpenterHomePage() {
   const session = await requireSession();
@@ -99,7 +98,6 @@ export default async function CarpenterHomePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <LiveRefresh />
       <header className="flex items-end justify-between gap-3">
         <div>
           <p className="font-label-md text-label-md text-on-surface-variant mb-1">{formatCopenhagenDayLabel(new Date())}</p>

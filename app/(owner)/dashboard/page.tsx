@@ -11,7 +11,6 @@ import { ActiveProjectsList } from "@/components/dashboard/active-projects-list"
 import { WeatherForecast } from "@/components/dashboard/weather-forecast";
 import { MaterialDeliveries } from "@/components/dashboard/material-deliveries";
 import { QuickActions } from "@/components/dashboard/quick-actions";
-import { LiveRefresh } from "@/components/dashboard/live-refresh";
 import { formatCopenhagenDayLabel, copenhagenGreeting } from "@/lib/time";
 import { getVordingborgForecast } from "@/lib/weather";
 
@@ -45,7 +44,6 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-gutter">
-      <LiveRefresh />
       <h1 className="font-headline-lg text-headline-lg text-on-surface">
         {copenhagenGreeting(new Date())} {session.user.name}
       </h1>

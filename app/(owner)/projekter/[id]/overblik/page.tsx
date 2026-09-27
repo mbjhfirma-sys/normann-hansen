@@ -23,7 +23,6 @@ import { ExtraWorkCasesPanel } from "@/components/projects/extra-work-cases-pane
 import { computeTimeBalance } from "@/lib/time-balance";
 import { TimeTargetCard } from "@/components/projects/time-target-card";
 import { SetTargetDialog } from "@/components/projects/set-target-dialog";
-import { LiveRefresh } from "@/components/dashboard/live-refresh";
 
 const STATUS_LABELS: Record<string, string> = {
   planned: "Planlagt",
@@ -108,7 +107,6 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
 
   return (
     <div className="space-y-section-gap">
-      <LiveRefresh />
       {project.description && <p className="font-body-md text-body-md text-on-surface">{project.description}</p>}
 
       <div className="flex items-start justify-between gap-3">
