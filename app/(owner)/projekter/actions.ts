@@ -11,6 +11,7 @@ import {
   deleteExtraWorkCase,
   getExtraWorkCaseHours,
 } from "@/lib/data/extra-work";
+import { notifyChange } from "@/lib/realtime";
 import {
   parseCreateProjectInput,
   parseUpdateProjectInput,
@@ -38,6 +39,7 @@ export async function createProjectAction(formData: FormData): Promise<CreatePro
   if (parsed.data.parentProjectId != null) {
     revalidatePath(`/projekter/${parsed.data.parentProjectId}`);
   }
+  notifyChange();
   return {};
 }
 
@@ -57,6 +59,7 @@ export async function updateProjectAction(projectId: number, formData: FormData)
   }
   revalidatePath("/projekter");
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
   return {};
 }
 
@@ -74,6 +77,7 @@ export async function updateProjectStatusAction(projectId: number, formData: For
   }
   revalidatePath("/projekter");
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
   return {};
 }
 
@@ -96,6 +100,7 @@ export async function updateProjectTargetAction(projectId: number, formData: For
   revalidatePath(`/projekter/${projectId}`);
   revalidatePath(`/mine-projekter/${projectId}`);
   revalidatePath("/hjem");
+  notifyChange();
   return {};
 }
 
@@ -107,6 +112,7 @@ export async function deleteProjectAction(projectId: number): Promise<ProjectAct
     return { error: err instanceof Error ? err.message : "Kunne ikke slette projekt" };
   }
   revalidatePath("/projekter");
+  notifyChange();
   redirect("/projekter");
 }
 
@@ -125,6 +131,7 @@ export async function createExtraWorkCaseAction(formData: FormData): Promise<Cre
     return { error: err instanceof Error ? err.message : "Kunne ikke oprette ekstraopgave" };
   }
   revalidatePath(`/projekter/${parsed.data.projectId}`);
+  notifyChange();
   return {};
 }
 
@@ -140,6 +147,7 @@ export async function toggleExtraWorkCaseStatusAction(
     return { error: err instanceof Error ? err.message : "Kunne ikke opdatere ekstraopgave" };
   }
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
   return {};
 }
 
@@ -160,6 +168,7 @@ export async function updateExtraWorkCaseAction(
     return { error: err instanceof Error ? err.message : "Kunne ikke opdatere ekstraopgave" };
   }
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
   return {};
 }
 
@@ -171,6 +180,7 @@ export async function deleteExtraWorkCaseAction(caseId: number, projectId: numbe
     return { error: err instanceof Error ? err.message : "Kunne ikke slette ekstraopgave" };
   }
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
   return {};
 }
 
