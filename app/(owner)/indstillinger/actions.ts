@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
 import { updateCompanySettings, updateWeeklyHoursTarget, updateBonusRatePerHour, updatePassword, updateOwnProfile } from "@/lib/data/settings";
 import { createExternalContact, deleteExternalContact } from "@/lib/data/external-contacts";
+import { notifyChange } from "@/lib/realtime";
 import {
   parseCompanySettingsInput,
   parseChangePasswordInput,
@@ -24,6 +25,7 @@ export async function updateCompanySettingsAction(formData: FormData): Promise<S
   const session = await requireOwnerSession();
   await updateCompanySettings(session, parsed.data);
   revalidatePath("/indstillinger");
+  notifyChange();
   return {};
 }
 
@@ -38,6 +40,7 @@ export async function updateWorkHoursAction(formData: FormData): Promise<Setting
   revalidatePath("/indstillinger");
   revalidatePath("/kalender");
   revalidatePath("/medarbejdere");
+  notifyChange();
   return {};
 }
 
@@ -55,6 +58,7 @@ export async function updateBonusRateAction(formData: FormData): Promise<Setting
   revalidatePath("/projekter/[id]", "layout");
   revalidatePath("/mine-projekter/[id]", "layout");
   revalidatePath("/hjem");
+  notifyChange();
   return {};
 }
 
@@ -103,6 +107,7 @@ export async function createExternalContactAction(formData: FormData): Promise<S
   }
   revalidatePath("/indstillinger");
   revalidatePath("/mine-kontakter");
+  notifyChange();
   return {};
 }
 
@@ -115,5 +120,6 @@ export async function deleteExternalContactAction(id: number): Promise<SettingsA
   }
   revalidatePath("/indstillinger");
   revalidatePath("/mine-kontakter");
+  notifyChange();
   return {};
 }

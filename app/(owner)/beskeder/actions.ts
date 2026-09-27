@@ -4,6 +4,7 @@ import { put } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
 import { sendMessage, markThreadRead, type MessageAttachmentInput } from "@/lib/data/messages";
+import { notifyChange } from "@/lib/realtime";
 
 export async function sendMessageAction(formData: FormData) {
   const session = await requireOwnerSession();
@@ -24,6 +25,7 @@ export async function sendMessageAction(formData: FormData) {
 
   revalidatePath("/beskeder");
   revalidatePath("/mine-beskeder");
+  notifyChange();
 }
 
 export async function markThreadReadAction(otherUserId: number | null) {

@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
 import { decideMaterialRequest, markMaterialRequestFulfilled, requestMaterial } from "@/lib/data/materials";
+import { notifyChange } from "@/lib/realtime";
 
 export async function decideMaterialRequestAction(requestId: number, decision: "approved" | "rejected") {
   const session = await requireOwnerSession();
   const request = await decideMaterialRequest(session, requestId, decision);
   revalidatePath("/materialer");
   revalidatePath(`/projekter/${request.projectId}/materialer`);
+  notifyChange();
 }
 
 export async function markFulfilledAction(requestId: number) {
@@ -16,6 +18,7 @@ export async function markFulfilledAction(requestId: number) {
   const request = await markMaterialRequestFulfilled(session, requestId);
   revalidatePath("/materialer");
   revalidatePath(`/projekter/${request.projectId}/materialer`);
+  notifyChange();
 }
 
 export async function createMaterialRequestAction(
@@ -26,4 +29,5 @@ export async function createMaterialRequestAction(
   await requestMaterial(session, projectId, data);
   revalidatePath("/materialer");
   revalidatePath(`/projekter/${projectId}/materialer`);
+  notifyChange();
 }
