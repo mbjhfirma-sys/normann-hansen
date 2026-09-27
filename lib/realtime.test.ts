@@ -24,4 +24,20 @@ describe("notifyChange", () => {
     trigger.mockRejectedValueOnce(new Error("network down"));
     expect(() => notifyChange()).not.toThrow();
   });
+
+  it("does not throw when the trigger call throws synchronously", () => {
+    trigger.mockImplementationOnce(() => {
+      throw new TypeError("The \"key\" argument must be of type string");
+    });
+    expect(() => notifyChange()).not.toThrow();
+  });
+
+  it("does not construct a client or throw when a Pusher env var is missing", async () => {
+    vi.resetModules();
+    vi.stubEnv("PUSHER_SECRET", "");
+    const { notifyChange: notifyChangeWithoutSecret } = await import("./realtime");
+    expect(() => notifyChangeWithoutSecret()).not.toThrow();
+    expect(trigger).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
+  });
 });

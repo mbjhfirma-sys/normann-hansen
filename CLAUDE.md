@@ -42,6 +42,13 @@ was still asserting on.
   Only needed for file uploads on the Billeder and Dokumenter tabs.
   **Not currently configured in this environment** — those uploads fail until it is set
   (the UI now surfaces a Danish error toast rather than falsely reporting success).
+- `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` — Pusher Channels
+  app credentials, read by `lib/realtime.ts`'s `notifyChange()` to push a "changed"
+  event to every open tab after a mutation. `NEXT_PUBLIC_PUSHER_KEY` /
+  `NEXT_PUBLIC_PUSHER_CLUSTER` are the client-safe copies `components/live-updates.tsx`
+  subscribes with. If any of the six is missing, both sides degrade silently to
+  no live updates rather than throwing — see the missing-env-var guards in those
+  two files. Must be set on the production host too, not just `.env.local`.
 
 ## Architecture
 

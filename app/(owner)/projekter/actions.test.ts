@@ -1,0 +1,77 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("@/lib/data/session", () => ({
+  requireOwnerSession: vi.fn().mockResolvedValue({ user: { id: 1, role: "owner" } }),
+}));
+vi.mock("@/lib/data/projects", () => ({
+  createProject: vi.fn(),
+  updateProject: vi.fn(),
+  updateProjectStatus: vi.fn(),
+  updateProjectTarget: vi.fn(),
+  deleteProject: vi.fn(),
+}));
+vi.mock("@/lib/data/extra-work", () => ({
+  createExtraWorkCase: vi.fn(),
+  updateExtraWorkCaseStatus: vi.fn(),
+  updateExtraWorkCase: vi.fn(),
+  deleteExtraWorkCase: vi.fn(),
+  getExtraWorkCaseHours: vi.fn(),
+}));
+vi.mock("@/lib/realtime", () => ({ notifyChange: vi.fn() }));
+
+import { createProject, deleteProject } from "@/lib/data/projects";
+import { notifyChange } from "@/lib/realtime";
+import { createProjectAction, deleteProjectAction } from "./actions";
+
+function formDataWith(fields: Record<string, string>): FormData {
+  const fd = new FormData();
+  for (const [key, value] of Object.entries(fields)) fd.set(key, value);
+  return fd;
+}
+
+describe("createProjectAction", () => {
+  beforeEach(() => {
+    vi.mocked(notifyChange).mockClear();
+  });
+
+  it("does not notify when validation fails", async () => {
+    const result = await createProjectAction(formDataWith({ name: "" }));
+    expect(result.error).toBeTruthy();
+    expect(notifyChange).not.toHaveBeenCalled();
+  });
+
+  it("does not notify when createProject throws", async () => {
+    vi.mocked(createProject).mockRejectedValueOnce(new Error("Adresse er påkrævet"));
+    const result = await createProjectAction(formDataWith({ name: "Test", address: "Vejen 1" }));
+    expect(result.error).toBe("Adresse er påkrævet");
+    expect(notifyChange).not.toHaveBeenCalled();
+  });
+
+  it("notifies once createProject succeeds", async () => {
+    vi.mocked(createProject).mockResolvedValueOnce({ id: 1, name: "Test", username: "" } as never);
+    const result = await createProjectAction(formDataWith({ name: "Test", address: "Vejen 1" }));
+    expect(result.error).toBeUndefined();
+    expect(notifyChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("deleteProjectAction", () => {
+  beforeEach(() => {
+    vi.mocked(notifyChange).mockClear();
+  });
+
+  it("does not notify when deleteProject throws", async () => {
+    vi.mocked(deleteProject).mockRejectedValueOnce(new Error("Projektet har underliggende faser - slet dem først"));
+    const result = await deleteProjectAction(1);
+    expect(result?.error).toBe("Projektet har underliggende faser - slet dem først");
+    expect(notifyChange).not.toHaveBeenCalled();
+  });
+
+  it("notifies before redirecting once deleteProject succeeds", async () => {
+    vi.mocked(deleteProject).mockResolvedValueOnce(undefined);
+    await deleteProjectAction(1);
+    expect(notifyChange).toHaveBeenCalledTimes(1);
+  });
+});
