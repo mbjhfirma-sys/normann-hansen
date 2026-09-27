@@ -4,6 +4,7 @@ import { put } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
 import { createProjectDocument } from "@/lib/data/documents";
+import { notifyChange } from "@/lib/realtime";
 
 export async function uploadDocumentAction(projectId: number, formData: FormData) {
   const session = await requireOwnerSession();
@@ -17,4 +18,5 @@ export async function uploadDocumentAction(projectId: number, formData: FormData
 
   await createProjectDocument(session, projectId, { blobUrl: blob.url, filename: file.name });
   revalidatePath(`/projekter/${projectId}/dokumenter`);
+  notifyChange();
 }
