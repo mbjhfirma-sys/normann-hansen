@@ -6,7 +6,7 @@ export function LoginLoader({ onFinished }: { onFinished: () => void }) {
       className="flex min-h-screen items-center justify-center"
       style={{
         background: "linear-gradient(160deg, #FFF3DC 0%, #FDE0C8 45%, #FBCDBE 100%)",
-        animation: "loginLoaderFadeOut 0.4s ease-in 1.4s forwards",
+        animation: "loginLoaderFadeOut 0.25s ease-in 0.5s forwards",
       }}
       onAnimationEnd={(e) => {
         if (e.animationName === "loginLoaderFadeOut") onFinished();
@@ -33,7 +33,7 @@ export function LoginLoader({ onFinished }: { onFinished: () => void }) {
           height="64"
           role="img"
           aria-label="Normann &amp; Hansen"
-          style={{ animation: "loginLoaderIconIn 0.45s cubic-bezier(0.16,1,0.3,1) both" }}
+          style={{ animation: "loginLoaderIconIn 0.3s cubic-bezier(0.16,1,0.3,1) both" }}
         >
           <g transform="translate(49 51) scale(1.75)">
             <path
@@ -60,7 +60,7 @@ export function LoginLoader({ onFinished }: { onFinished: () => void }) {
           height="20.8"
           role="img"
           aria-label="Normann &amp; Hansen ApS"
-          style={{ animation: "loginLoaderWordmarkReveal 0.7s cubic-bezier(0.65,0,0.35,1) 0.3s both" }}
+          style={{ animation: "loginLoaderWordmarkReveal 0.3s cubic-bezier(0.65,0,0.35,1) 0.15s both" }}
         >
           <g fill="#3B3E44" fillRule="nonzero" transform="translate(300 176)">
             <path fillRule="evenodd" d="M5.32 0 L10.5 0 L10.5 -45.5 L41.3 0 L46.48 0 L46.48 -51.73 L41.3 -51.73 L41.3 -8.82 L12.32 -51.73 L5.32 -51.73 Z"/>
