@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/data/session";
 import { saveMyDayEntries, type DayEntryInput } from "@/lib/data/time-entries";
+import { notifyChange } from "@/lib/realtime";
 import { copenhagenDateString } from "@/lib/time";
 
 /** `date` defaults to today (Hjem's own save button never passes one) - a
@@ -21,4 +22,5 @@ export async function saveMyDayEntriesAction(items: DayEntryInput[], date?: stri
     revalidatePath(`/projekter/${projectId}`);
     revalidatePath(`/mine-projekter/${projectId}`);
   }
+  notifyChange();
 }

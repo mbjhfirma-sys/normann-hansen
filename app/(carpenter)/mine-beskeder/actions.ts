@@ -4,6 +4,7 @@ import { put } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/data/session";
 import { sendMessage, markThreadRead, type MessageAttachmentInput } from "@/lib/data/messages";
+import { notifyChange } from "@/lib/realtime";
 
 export async function sendDirectMessageAction(formData: FormData) {
   const session = await requireSession();
@@ -23,6 +24,7 @@ export async function sendDirectMessageAction(formData: FormData) {
 
   revalidatePath("/mine-beskeder");
   revalidatePath("/beskeder");
+  notifyChange();
 }
 
 export async function markThreadReadAction(otherUserId: number | null) {
