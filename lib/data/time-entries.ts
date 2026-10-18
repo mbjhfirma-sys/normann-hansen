@@ -1,10 +1,10 @@
-import { and, desc, eq, gte, inArray, isNotNull, lt, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { timeEntries, timeEntryActivity, projectAssignments, projects, users, scheduleEntries, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
 import { canLogExtraWork, getExtraWorkCaseById } from "./extra-work";
-import { copenhagenMinutesSinceMidnight, copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
+import { copenhagenMinutesSinceMidnight, copenhagenDateString, copenhagenDateTimeToUTC, formatCopenhagenTime } from "@/lib/time";
 import { addWeeks } from "@/lib/calendar-week";
 
 export type DailyLogStatus = "logged" | "not_started" | "absent";
@@ -163,7 +163,13 @@ export async function saveMyDayEntries(session: AppSession, date: string, items:
       const [assignment] = await db
         .select()
         .from(projectAssignments)
-        .where(and(eq(projectAssignments.projectId, item.projectId), eq(projectAssignments.userId, session.user.id)))
+        .where(
+          and(
+            eq(projectAssignments.projectId, item.projectId),
+            eq(projectAssignments.userId, session.user.id),
+            isNull(projectAssignments.removedAt)
+          )
+        )
         .limit(1);
       if (!assignment) throw new Error("Not authorized");
       resolvedProjectId = item.projectId;
@@ -399,6 +405,58 @@ export async function getMissingRegistrations(session: AppSession) {
   const registeredUserIds = new Set(entries.map((e) => e.userId));
 
   return uniqueScheduled.filter((s) => !registeredUserIds.has(s.userId));
+}
+
+export type ActualDayEntry = {
+  id: number;
+  userId: number;
+  projectId: number;
+  projectName: string;
+  date: string;
+  startTime: string;
+  endTime: string | null;
+  minutes: number;
+  workType: "production" | "extra";
+};
+
+/**
+ * Every registered time entry for the week, flat - what Kalender's
+ * actual-vs-planned overlay renders alongside the planned schedule_entries.
+ * No extra "is this carpenter assigned to this project" filter is needed:
+ * saveMyDayEntries already enforces that invariant at save time, so every
+ * row returned here was a legitimate log at the time it was made.
+ */
+export async function getWeekActualTimeEntries(session: AppSession, weekStart: string): Promise<ActualDayEntry[]> {
+  requireOwner(session);
+  const start = copenhagenDateTimeToUTC(weekStart, "00:00");
+  const end = copenhagenDateTimeToUTC(addWeeks(weekStart, 1), "00:00");
+
+  const rows = await db
+    .select({
+      id: timeEntries.id,
+      userId: timeEntries.userId,
+      projectId: timeEntries.projectId,
+      projectName: projects.name,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      bonusEligible: timeEntries.bonusEligible,
+    })
+    .from(timeEntries)
+    .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+    .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, start), lt(timeEntries.startedAt, end)));
+
+  const now = new Date();
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    projectId: row.projectId,
+    projectName: row.projectName,
+    date: copenhagenDateString(row.startedAt),
+    startTime: formatCopenhagenTime(row.startedAt),
+    endTime: row.endedAt ? formatCopenhagenTime(row.endedAt) : null,
+    minutes: ((row.endedAt ?? now).getTime() - row.startedAt.getTime()) / 60000,
+    workType: row.bonusEligible ? ("production" as const) : ("extra" as const),
+  }));
 }
 
 function logTimeEntryActivity(

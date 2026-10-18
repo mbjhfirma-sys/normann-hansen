@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,9 +145,17 @@ export function ExtraWorkCaseDetailDialog({
               <Button type="button" variant="danger" onClick={() => setConfirmDelete(true)}>
                 Slet ekstraopgave
               </Button>
-              <Button type="button" variant="secondary" onClick={onClose}>
-                Luk
-              </Button>
+              <div className="flex gap-2">
+                <Link
+                  href={`/projekter/${projectId}/kvalitetssikring?extraWorkCaseId=${caseRow.id}`}
+                  className="px-4 py-2 rounded-lg border border-outline-variant font-title-lg text-title-lg text-on-surface-variant"
+                >
+                  Tilføj billede
+                </Link>
+                <Button type="button" variant="secondary" onClick={onClose}>
+                  Luk
+                </Button>
+              </div>
             </>
           )}
         </div>

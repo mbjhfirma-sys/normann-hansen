@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   projects,
@@ -10,15 +10,24 @@ import {
   projectDocuments,
   projectNotes,
   scheduleEntries,
+  extraWorkCases,
 } from "@/db/schema";
-import { copenhagenDateString, copenhagenDateTimeToUTC } from "@/lib/time";
-import { addWeeks } from "@/lib/calendar-week";
+import { copenhagenDateString, copenhagenDateTimeToUTC, formatCopenhagenTime } from "@/lib/time";
+import { addWeeks, addDays } from "@/lib/calendar-week";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
   if (session.user.role !== "owner") {
     throw new Error("Not authorized");
   }
+}
+
+/** Postgres foreign_key_violation (23503). The driver wraps the raw pg error under `.cause`, so check both levels. */
+function isForeignKeyViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  if ((err as { code?: unknown }).code === "23503") return true;
+  const cause = (err as { cause?: unknown }).cause;
+  return !!cause && typeof cause === "object" && (cause as { code?: unknown }).code === "23503";
 }
 
 export async function listProjects(session: AppSession) {
@@ -47,15 +56,37 @@ export async function getProjectPhases(session: AppSession, projectId: number) {
 export type HoursSplit = { productionMinutes: number; extraMinutes: number; totalMinutes: number };
 export type PhaseHoursSummary = { id: number; name: string; address: string; status: string; targetMinutes: number | null } & HoursSplit;
 
+export type HoursFilter = {
+  employeeId?: number;
+  from?: string; // Copenhagen date string, inclusive
+  to?: string; // Copenhagen date string, inclusive
+  workType?: "all" | "production" | "extra";
+  extraWorkCaseId?: number;
+};
+
 /**
  * Own (not descendants') minutes for each of the given project ids, split by
  * bonusEligible - production (normal work) vs extra-work. An open entry
  * (endedAt null) counts up to now, same convention as getProjectHours.
+ * `filters` narrows the underlying time_entries rows before summing - every
+ * other hours function in this file goes through this one function so a
+ * filter only has to be implemented once.
  */
-async function getOwnHoursByProject(projectIds: number[]): Promise<Map<number, { productionMinutes: number; extraMinutes: number }>> {
+async function getOwnHoursByProjectFiltered(
+  projectIds: number[],
+  filters: HoursFilter = {}
+): Promise<Map<number, { productionMinutes: number; extraMinutes: number }>> {
   const byProject = new Map<number, { productionMinutes: number; extraMinutes: number }>();
   for (const id of projectIds) byProject.set(id, { productionMinutes: 0, extraMinutes: 0 });
   if (projectIds.length === 0) return byProject;
+
+  const conditions = [eq(timeEntries.type, "work"), inArray(timeEntries.projectId, projectIds)];
+  if (filters.employeeId != null) conditions.push(eq(timeEntries.userId, filters.employeeId));
+  if (filters.from) conditions.push(gte(timeEntries.startedAt, copenhagenDateTimeToUTC(filters.from, "00:00")));
+  if (filters.to) conditions.push(lt(timeEntries.startedAt, copenhagenDateTimeToUTC(addDays(filters.to, 1), "00:00")));
+  if (filters.workType === "production") conditions.push(eq(timeEntries.bonusEligible, true));
+  if (filters.workType === "extra") conditions.push(eq(timeEntries.bonusEligible, false));
+  if (filters.extraWorkCaseId != null) conditions.push(eq(timeEntries.extraWorkCaseId, filters.extraWorkCaseId));
 
   const rows = await db
     .select({
@@ -66,7 +97,7 @@ async function getOwnHoursByProject(projectIds: number[]): Promise<Map<number, {
       ),
     })
     .from(timeEntries)
-    .where(and(eq(timeEntries.type, "work"), inArray(timeEntries.projectId, projectIds)))
+    .where(and(...conditions))
     .groupBy(timeEntries.projectId, timeEntries.bonusEligible);
 
   for (const row of rows) {
@@ -75,6 +106,10 @@ async function getOwnHoursByProject(projectIds: number[]): Promise<Map<number, {
     else entry.extraMinutes += row.minutes;
   }
   return byProject;
+}
+
+async function getOwnHoursByProject(projectIds: number[]): Promise<Map<number, { productionMinutes: number; extraMinutes: number }>> {
+  return getOwnHoursByProjectFiltered(projectIds);
 }
 
 function toHoursSplit(h: { productionMinutes: number; extraMinutes: number }): HoursSplit {
@@ -172,6 +207,199 @@ export async function getBlokHoursSummaries(session: AppSession, etapeProjectId:
   }));
 }
 
+export type HoursTreeNode = {
+  id: number;
+  name: string;
+  address: string;
+  status: string;
+  depth: 0 | 1 | 2;
+  targetMinutes: number | null;
+  own: HoursSplit;
+  rollup: HoursSplit;
+  children: HoursTreeNode[];
+};
+
+function sumSplits(a: HoursSplit, b: HoursSplit): HoursSplit {
+  return { productionMinutes: a.productionMinutes + b.productionMinutes, extraMinutes: a.extraMinutes + b.extraMinutes, totalMinutes: a.totalMinutes + b.totalMinutes };
+}
+
+/**
+ * The full subtree rooted at projectId (itself plus every descendant, bounded
+ * to the fixed two-level depth), each node carrying both its own hours and a
+ * bottom-up rollup (own + every descendant's) - the single expandable view
+ * the owner Timer tab renders. Every time_entries row lands in exactly one
+ * node's `own` bucket and is added into each ancestor's `rollup` exactly
+ * once, mirroring getProjectPhaseSummaries' existing merge so hours are never
+ * double-counted.
+ */
+export async function getProjectHoursTree(session: AppSession, projectId: number, filters: HoursFilter = {}): Promise<HoursTreeNode> {
+  const project = await getProjectDetail(session, projectId);
+  const depth = await getProjectDepth(session, projectId);
+
+  const children = depth < 2 ? await db.select().from(projects).where(eq(projects.parentProjectId, projectId)) : [];
+  const childIds = children.map((c) => c.id);
+  const grandchildren =
+    depth === 0 && childIds.length > 0 ? await db.select().from(projects).where(inArray(projects.parentProjectId, childIds)) : [];
+
+  const allIds = [projectId, ...childIds, ...grandchildren.map((g) => g.id)];
+  const hoursById = await getOwnHoursByProjectFiltered(allIds, filters);
+
+  const grandchildrenByParent = new Map<number, typeof grandchildren>();
+  for (const g of grandchildren) {
+    const list = grandchildrenByParent.get(g.parentProjectId!) ?? [];
+    list.push(g);
+    grandchildrenByParent.set(g.parentProjectId!, list);
+  }
+
+  const childNodes: HoursTreeNode[] = children.map((child) => {
+    const grandkids: HoursTreeNode[] = (grandchildrenByParent.get(child.id) ?? []).map((g) => {
+      const own = toHoursSplit(hoursById.get(g.id)!);
+      return { id: g.id, name: g.name, address: g.address, status: g.status, depth: 2, targetMinutes: g.targetMinutes, own, rollup: own, children: [] };
+    });
+    const own = toHoursSplit(hoursById.get(child.id)!);
+    const rollup = grandkids.reduce((acc, g) => sumSplits(acc, g.rollup), own);
+    return { id: child.id, name: child.name, address: child.address, status: child.status, depth: (depth + 1) as 1 | 2, targetMinutes: child.targetMinutes, own, rollup, children: grandkids };
+  });
+
+  const ownRoot = toHoursSplit(hoursById.get(projectId)!);
+  const rollupRoot = childNodes.reduce((acc, c) => sumSplits(acc, c.rollup), ownRoot);
+
+  return { id: project.id, name: project.name, address: project.address, status: project.status, depth, targetMinutes: project.targetMinutes, own: ownRoot, rollup: rollupRoot, children: childNodes };
+}
+
+export type TimeEntryDetailRow = {
+  id: number;
+  userId: number;
+  userName: string;
+  date: string;
+  startTime: string;
+  endTime: string | null;
+  minutes: number;
+  workType: "production" | "extra";
+  extraWorkCaseId: number | null;
+  extraWorkCaseTitle: string | null;
+  approvalStatus: "pending" | "approved";
+};
+
+/** Flat per-employee/per-date rows for exactly one tree node (not rolled up), with arbitrary filters - what an expanded tree row drills down to. */
+export async function getProjectHoursDetail(session: AppSession, projectId: number, filters: HoursFilter = {}): Promise<TimeEntryDetailRow[]> {
+  await getProjectDetail(session, projectId);
+
+  const conditions = [eq(timeEntries.projectId, projectId), eq(timeEntries.type, "work")];
+  if (filters.employeeId != null) conditions.push(eq(timeEntries.userId, filters.employeeId));
+  if (filters.from) conditions.push(gte(timeEntries.startedAt, copenhagenDateTimeToUTC(filters.from, "00:00")));
+  if (filters.to) conditions.push(lt(timeEntries.startedAt, copenhagenDateTimeToUTC(addDays(filters.to, 1), "00:00")));
+  if (filters.workType === "production") conditions.push(eq(timeEntries.bonusEligible, true));
+  if (filters.workType === "extra") conditions.push(eq(timeEntries.bonusEligible, false));
+  if (filters.extraWorkCaseId != null) conditions.push(eq(timeEntries.extraWorkCaseId, filters.extraWorkCaseId));
+
+  const rows = await db
+    .select({
+      id: timeEntries.id,
+      userId: timeEntries.userId,
+      userName: users.name,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+      bonusEligible: timeEntries.bonusEligible,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
+      approvalStatus: timeEntries.approvalStatus,
+    })
+    .from(timeEntries)
+    .innerJoin(users, eq(timeEntries.userId, users.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
+    .where(and(...conditions))
+    .orderBy(desc(timeEntries.startedAt));
+
+  const now = new Date();
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    userName: row.userName,
+    date: copenhagenDateString(row.startedAt),
+    startTime: formatCopenhagenTime(row.startedAt),
+    endTime: row.endedAt ? formatCopenhagenTime(row.endedAt) : null,
+    minutes: ((row.endedAt ?? now).getTime() - row.startedAt.getTime()) / 60000,
+    workType: row.bonusEligible ? ("production" as const) : ("extra" as const),
+    extraWorkCaseId: row.extraWorkCaseId,
+    extraWorkCaseTitle: row.extraWorkCaseTitle,
+    approvalStatus: row.approvalStatus,
+  }));
+}
+
+type BreadcrumbNode = { id: number; name: string; parentProjectId: number | null };
+
+async function getAllProjectBreadcrumbNodes(): Promise<Map<number, BreadcrumbNode>> {
+  const rows = await db.select({ id: projects.id, name: projects.name, parentProjectId: projects.parentProjectId }).from(projects);
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/** Root-to-node name path, e.g. "Søndervænget › Etape 2 › Hus 3". Bounded to the fixed two-level depth. */
+function breadcrumbFor(id: number, byId: Map<number, BreadcrumbNode>): string {
+  const names: string[] = [];
+  let current: BreadcrumbNode | undefined = byId.get(id);
+  while (current) {
+    names.unshift(current.name);
+    current = current.parentProjectId != null ? byId.get(current.parentProjectId) : undefined;
+  }
+  return names.join(" › ");
+}
+
+function depthOfNode(id: number, byId: Map<number, BreadcrumbNode>): 0 | 1 | 2 {
+  let current = byId.get(id);
+  let hops = 0;
+  while (current?.parentProjectId != null) {
+    hops++;
+    current = byId.get(current.parentProjectId);
+  }
+  return hops as 0 | 1 | 2;
+}
+
+export type HistoricalComparisonRow = {
+  projectId: number;
+  projectName: string;
+  parentProjectId: number | null;
+  breadcrumb: string;
+  status: string;
+  targetMinutes: number | null;
+} & HoursSplit;
+
+/**
+ * Raw actual hours for exactly the requested nodes, side by side - never
+ * rolled up (the owner picks the exact nodes to compare, so there is no
+ * ancestor/descendant relationship to accidentally double-count). Does not
+ * recommend a future budget - actuals only, per spec.
+ */
+export async function getHistoricalHoursComparison(
+  session: AppSession,
+  projectIds: number[],
+  filters: Pick<HoursFilter, "workType" | "from" | "to"> = {}
+): Promise<HistoricalComparisonRow[]> {
+  requireOwner(session);
+  if (projectIds.length === 0) return [];
+
+  const byId = await getAllProjectBreadcrumbNodes();
+  const rows = await db.select().from(projects).where(inArray(projects.id, projectIds));
+  const hoursById = await getOwnHoursByProjectFiltered(projectIds, filters);
+
+  return rows.map((row) => ({
+    projectId: row.id,
+    projectName: row.name,
+    parentProjectId: row.parentProjectId,
+    breadcrumb: breadcrumbFor(row.id, byId),
+    status: row.status,
+    targetMinutes: row.targetMinutes,
+    ...toHoursSplit(hoursById.get(row.id)!),
+  }));
+}
+
+/** Every project-tree node, breadcrumb-labeled, for the Compare page's node picker. */
+export async function listAllProjectNodesForComparison(session: AppSession): Promise<{ id: number; breadcrumb: string; depth: 0 | 1 | 2 }[]> {
+  requireOwner(session);
+  const byId = await getAllProjectBreadcrumbNodes();
+  return [...byId.values()].map((n) => ({ id: n.id, breadcrumb: breadcrumbFor(n.id, byId), depth: depthOfNode(n.id, byId) }));
+}
+
 export type ProjectPhaseRow = {
   id: number;
   name: string;
@@ -233,7 +461,8 @@ export async function getProjectsOverview(session: AppSession, weekStart: string
     db
       .select({ projectId: projectAssignments.projectId, id: users.id, name: users.name })
       .from(projectAssignments)
-      .innerJoin(users, eq(projectAssignments.userId, users.id)),
+      .innerJoin(users, eq(projectAssignments.userId, users.id))
+      .where(isNull(projectAssignments.removedAt)),
     db
       .select({
         projectId: timeEntries.projectId,
@@ -468,6 +697,36 @@ export async function createProject(
       parentProjectId: data.parentProjectId,
     })
     .returning();
+
+  // Default team: a top-level project starts with every active carpenter; an
+  // Etape/Blok inherits its immediate parent's current team exactly (not a
+  // fresh "all active" computation), so creating a sub-level never silently
+  // re-widens a team the owner had deliberately narrowed on the parent.
+  const defaultAssigneeIds =
+    data.parentProjectId == null ? await listActiveCarpenterIds() : await getActiveAssigneeIds(data.parentProjectId);
+  if (defaultAssigneeIds.length > 0) {
+    try {
+      // One fast round trip in the common case, to keep the window between
+      // the read above and this write as short as possible.
+      await db.insert(projectAssignments).values(defaultAssigneeIds.map((userId) => ({ projectId: project.id, userId })));
+    } catch (err) {
+      if (!isForeignKeyViolation(err)) throw err;
+      // A listed id raced with that user being deleted between the read
+      // above and this insert (there is no employee-delete feature in the
+      // app itself, so this is only reachable at all in tests, which do
+      // hard-delete throwaway users). Fall back to inserting one at a time
+      // so that one vanished id doesn't take the rest of a legitimate team
+      // down with it.
+      for (const userId of defaultAssigneeIds) {
+        try {
+          await db.insert(projectAssignments).values({ projectId: project.id, userId });
+        } catch (err2) {
+          if (!isForeignKeyViolation(err2)) throw err2;
+        }
+      }
+    }
+  }
+
   return project;
 }
 
@@ -483,24 +742,28 @@ export async function listMyProjects(session: AppSession) {
     })
     .from(projectAssignments)
     .innerJoin(projects, eq(projectAssignments.projectId, projects.id))
-    .where(eq(projectAssignments.userId, session.user.id));
+    .where(and(eq(projectAssignments.userId, session.user.id), isNull(projectAssignments.removedAt)));
 }
 
+/** Currently-assigned team only (excludes soft-removed rows) - what Overblik's team list/stat card shows. */
 export async function getProjectAssignees(session: AppSession, projectId: number) {
   await getProjectDetail(session, projectId);
   return db
     .select({ id: users.id, name: users.name })
     .from(projectAssignments)
     .innerJoin(users, eq(projectAssignments.userId, users.id))
-    .where(eq(projectAssignments.projectId, projectId));
+    .where(and(eq(projectAssignments.projectId, projectId), isNull(projectAssignments.removedAt)));
 }
 
 /**
- * Scheduling a carpenter on a project (Kalender's "Ny vagt") is this app's
- * only assignment workflow - there is no separate team-management UI. Called
- * from lib/data/schedule.ts so a newly scheduled carpenter isn't locked out
- * of the job they were just booked onto: getProjectDetail, listMyProjects
- * and clockIn all gate on this exact table.
+ * Scheduling a carpenter on a project (Kalender's "Ny vagt") is still the
+ * implicit side-effect path - called from lib/data/schedule.ts so a newly
+ * scheduled carpenter isn't locked out of the job they were just booked onto.
+ * If a row already exists for this (project, user) pair - active OR
+ * soft-removed - it is left exactly as-is: this must never silently
+ * resurrect a carpenter the owner deliberately removed via the
+ * team-management UI. assignEmployeeToProject below is the only function
+ * that clears removedAt, and it is only ever called from that explicit UI.
  */
 export async function ensureProjectAssignment(session: AppSession, projectId: number, userId: number) {
   requireOwner(session);
@@ -511,6 +774,84 @@ export async function ensureProjectAssignment(session: AppSession, projectId: nu
     .limit(1);
   if (existing) return;
   await db.insert(projectAssignments).values({ projectId, userId });
+}
+
+/** Owner-only, explicit: inserts if no row exists, or clears removedAt if one does. The only path that resurrects a soft-removed assignment. */
+export async function assignEmployeeToProject(session: AppSession, projectId: number, userId: number): Promise<void> {
+  requireOwner(session);
+  const [existing] = await db
+    .select({ id: projectAssignments.id })
+    .from(projectAssignments)
+    .where(and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, userId)))
+    .limit(1);
+  if (existing) {
+    await db.update(projectAssignments).set({ removedAt: null }).where(eq(projectAssignments.id, existing.id));
+    return;
+  }
+  await db.insert(projectAssignments).values({ projectId, userId });
+}
+
+/** Owner-only: soft-removes the assignment going forward. Never deletes the row - past access to this project's history and any already-logged time entries are untouched. */
+export async function removeProjectAssignment(session: AppSession, projectId: number, userId: number): Promise<void> {
+  requireOwner(session);
+  await db
+    .update(projectAssignments)
+    .set({ removedAt: new Date() })
+    .where(
+      and(eq(projectAssignments.projectId, projectId), eq(projectAssignments.userId, userId), isNull(projectAssignments.removedAt))
+    );
+}
+
+export async function bulkAssignEmployeesToProject(session: AppSession, projectId: number, userIds: number[]): Promise<void> {
+  requireOwner(session);
+  for (const userId of userIds) {
+    await assignEmployeeToProject(session, projectId, userId);
+  }
+}
+
+export async function replaceProjectAssignment(session: AppSession, projectId: number, fromUserId: number, toUserId: number): Promise<void> {
+  requireOwner(session);
+  await removeProjectAssignment(session, projectId, fromUserId);
+  await assignEmployeeToProject(session, projectId, toUserId);
+}
+
+/** Every soft-removed (projectId, userId) pair, company-wide - lets the Kalender shift dialog warn the owner that scheduling this carpenter won't restore their logging access, without a per-keystroke round trip. */
+export async function listRemovedAssignments(session: AppSession): Promise<{ projectId: number; userId: number }[]> {
+  requireOwner(session);
+  return db
+    .select({ projectId: projectAssignments.projectId, userId: projectAssignments.userId })
+    .from(projectAssignments)
+    .where(isNotNull(projectAssignments.removedAt));
+}
+
+export type ProjectAssigneeRow = { id: number; name: string; avatarUrl: string | null; removedAt: Date | null };
+
+/** Includes soft-removed rows too (so the owner can see and re-add a past team member) - the team-management panel's data source, distinct from getProjectAssignees (currently-assigned only). */
+export async function listProjectAssigneesForManagement(session: AppSession, projectId: number): Promise<ProjectAssigneeRow[]> {
+  requireOwner(session);
+  return db
+    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl, removedAt: projectAssignments.removedAt })
+    .from(projectAssignments)
+    .innerJoin(users, eq(projectAssignments.userId, users.id))
+    .where(eq(projectAssignments.projectId, projectId));
+}
+
+async function listActiveCarpenterIds(): Promise<number[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, "carpenter"), isNull(users.archivedAt)));
+  return rows.map((r) => r.id);
+}
+
+/** Non-archived, currently-assigned carpenters on parentProjectId - what a new Etape/Blok inherits, so it never silently re-widens a team the owner deliberately narrowed. */
+async function getActiveAssigneeIds(parentProjectId: number): Promise<number[]> {
+  const rows = await db
+    .select({ userId: projectAssignments.userId })
+    .from(projectAssignments)
+    .innerJoin(users, eq(projectAssignments.userId, users.id))
+    .where(and(eq(projectAssignments.projectId, parentProjectId), isNull(projectAssignments.removedAt), isNull(users.archivedAt)));
+  return rows.map((r) => r.userId);
 }
 
 export type ProjectActivityItem =
@@ -627,7 +968,7 @@ export async function deleteProject(session: AppSession, projectId: number) {
     .where(eq(projects.parentProjectId, projectId))
     .limit(1);
   if (childPhase) {
-    throw new Error("Projektet har underliggende faser - slet dem først");
+    throw new Error("Projektet har underliggende blokke - slet dem først");
   }
 
   await db.delete(projectAssignments).where(eq(projectAssignments.projectId, projectId));

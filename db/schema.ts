@@ -44,6 +44,12 @@ export const users = pgTable("users", {
   // Null until the user dismisses the one-time welcome dialog shown on their
   // first login after it shipped - set once, never cleared.
   welcomeSeenAt: timestamp("welcome_seen_at"),
+  // Null = active. Set when the owner archives a carpenter who has left the
+  // firm - excludes them from "all active employees" pickers (new-project
+  // default assignment, the Kalender shift dialog's carpenter list) without
+  // touching their login, history, or past time entries. Never set on an
+  // owner account - there is only ever one.
+  archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -75,6 +81,16 @@ export const projectAssignments = pgTable("project_assignments", {
   id: serial("id").primaryKey(),
   projectId: integer("project_id").notNull().references(() => projects.id),
   userId: integer("user_id").notNull().references(() => users.id),
+  // Null = currently assigned. Set when the owner removes this carpenter from
+  // the project going forward (via the team-management UI) - the row itself
+  // is kept, never hard-deleted, so past access to this project's history
+  // (getProjectDetail's non-owner check deliberately ignores this column) and
+  // any time entries already logged stay intact. Forward-looking gates
+  // (getProjectAssignees, listMyProjects, logging new time) filter it out.
+  // ensureProjectAssignment (the scheduling side effect) never clears this -
+  // only the explicit "Tilføj" action does, so a removed carpenter is never
+  // silently re-added just by being scheduled again.
+  removedAt: timestamp("removed_at"),
 });
 
 export const scheduleEntries = pgTable("schedule_entries", {
@@ -167,6 +183,15 @@ export const projectPhotos = pgTable("project_photos", {
   blobUrl: text("blob_url").notNull(),
   note: text("note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  // At most one of these two is set - a photo may optionally be tagged to
+  // the specific task or extra-work case it documents, within whichever
+  // project-tree node (project/Etape/Blok) it's already scoped to via
+  // projectId above. Enforced together by a hand-written CHECK constraint
+  // (see drizzle/ - same convention as time_entries.bonusEligible). SET NULL
+  // on delete: a photo must never be silently destroyed just because the
+  // task or case it was tagged to was removed.
+  taskId: integer("task_id").references(() => tasks.id, { onDelete: "set null" }),
+  extraWorkCaseId: integer("extra_work_case_id").references(() => extraWorkCases.id, { onDelete: "set null" }),
 });
 
 export const projectDocuments = pgTable("project_documents", {

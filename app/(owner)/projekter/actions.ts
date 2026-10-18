@@ -3,7 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireOwnerSession } from "@/lib/data/session";
-import { createProject, updateProject, updateProjectStatus, updateProjectTarget, deleteProject } from "@/lib/data/projects";
+import {
+  createProject,
+  updateProject,
+  updateProjectStatus,
+  updateProjectTarget,
+  deleteProject,
+  assignEmployeeToProject,
+  removeProjectAssignment,
+  bulkAssignEmployeesToProject,
+  replaceProjectAssignment,
+} from "@/lib/data/projects";
 import {
   createExtraWorkCase,
   updateExtraWorkCaseStatus,
@@ -180,6 +190,63 @@ export async function deleteExtraWorkCaseAction(caseId: number, projectId: numbe
     return { error: err instanceof Error ? err.message : "Kunne ikke slette ekstraopgave" };
   }
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
+  return {};
+}
+
+function revalidateAssignmentPaths(projectId: number) {
+  // Mirrors updateProjectTargetAction's cross-namespace revalidation - a
+  // team change must reach the assigned carpenters' own routes too, and
+  // /hjem since it affects which projects a carpenter can clock in against.
+  revalidatePath(`/projekter/${projectId}`);
+  revalidatePath(`/mine-projekter/${projectId}`);
+  revalidatePath("/hjem");
+}
+
+export async function assignEmployeeAction(projectId: number, userId: number): Promise<ProjectActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await assignEmployeeToProject(session, projectId, userId);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke tilføje medarbejder" };
+  }
+  revalidateAssignmentPaths(projectId);
+  notifyChange();
+  return {};
+}
+
+export async function removeAssignmentAction(projectId: number, userId: number): Promise<ProjectActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await removeProjectAssignment(session, projectId, userId);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke fjerne medarbejder" };
+  }
+  revalidateAssignmentPaths(projectId);
+  notifyChange();
+  return {};
+}
+
+export async function bulkAssignAction(projectId: number, userIds: number[]): Promise<ProjectActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await bulkAssignEmployeesToProject(session, projectId, userIds);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke tilføje medarbejdere" };
+  }
+  revalidateAssignmentPaths(projectId);
+  notifyChange();
+  return {};
+}
+
+export async function replaceAssignmentAction(projectId: number, fromUserId: number, toUserId: number): Promise<ProjectActionResult> {
+  const session = await requireOwnerSession();
+  try {
+    await replaceProjectAssignment(session, projectId, fromUserId, toUserId);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke udskifte medarbejder" };
+  }
+  revalidateAssignmentPaths(projectId);
   notifyChange();
   return {};
 }

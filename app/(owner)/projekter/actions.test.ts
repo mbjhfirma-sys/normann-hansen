@@ -63,9 +63,9 @@ describe("deleteProjectAction", () => {
   });
 
   it("does not notify when deleteProject throws", async () => {
-    vi.mocked(deleteProject).mockRejectedValueOnce(new Error("Projektet har underliggende faser - slet dem først"));
+    vi.mocked(deleteProject).mockRejectedValueOnce(new Error("Projektet har underliggende blokke - slet dem først"));
     const result = await deleteProjectAction(1);
-    expect(result?.error).toBe("Projektet har underliggende faser - slet dem først");
+    expect(result?.error).toBe("Projektet har underliggende blokke - slet dem først");
     expect(notifyChange).not.toHaveBeenCalled();
   });
 

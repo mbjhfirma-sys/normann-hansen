@@ -4,13 +4,15 @@ import { CarpenterMessagesView } from "@/components/messages/carpenter-messages-
 
 export default async function MyMessagesPage() {
   const session = await requireSession();
-  const ownerContact = await getOwnerContact(session);
 
-  const [broadcastMessages, directMessages, unread] = await Promise.all([
+  // getBroadcastMessages/getUnreadSummary don't depend on ownerContact - only
+  // getDirectMessages does, so that's the only call that has to wait.
+  const [ownerContact, broadcastMessages, unread] = await Promise.all([
+    getOwnerContact(session),
     getBroadcastMessages(session),
-    ownerContact ? getDirectMessages(session, ownerContact.id) : Promise.resolve([]),
     getUnreadSummary(session),
   ]);
+  const directMessages = ownerContact ? await getDirectMessages(session, ownerContact.id) : [];
 
   const directUnreadCount = ownerContact ? (unread.directUnreadByUserId[ownerContact.id] ?? 0) : 0;
 

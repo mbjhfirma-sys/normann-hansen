@@ -6,7 +6,8 @@ import { WelcomeDialog } from "@/components/welcome-dialog";
 import { LiveUpdates } from "@/components/live-updates";
 import { getNotifications } from "@/lib/data/notifications";
 import { getUnreadSummary } from "@/lib/data/messages";
-import { getMyWelcomeStatus } from "@/lib/data/users";
+import { getMyWelcomeStatus, listCarpenters } from "@/lib/data/users";
+import { listProjects } from "@/lib/data/projects";
 import type { AppSession } from "@/lib/data/session";
 
 export default async function OwnerLayout({ children }: { children: React.ReactNode }) {
@@ -15,10 +16,18 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
     redirect("/login");
   }
 
-  const [notifications, unread, welcome] = await Promise.all([
+  // Feeds the global Ctrl+K search (see components/search-modal.tsx) - fetched
+  // once here, alongside everything else this layout already loads on every
+  // owner page, rather than as a separate client-side call when the palette
+  // opens. Small firm, small lists - a full in-memory list is cheap at this
+  // scale, matching the same justification used elsewhere (e.g.
+  // lib/data/extra-work.ts's getAllProjectNodes).
+  const [notifications, unread, welcome, searchProjects, searchCarpenters] = await Promise.all([
     getNotifications(session as AppSession),
     getUnreadSummary(session as AppSession),
     getMyWelcomeStatus(session as AppSession),
+    listProjects(session as AppSession),
+    listCarpenters(session as AppSession),
   ]);
 
   return (
@@ -29,6 +38,8 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
         userName={session.user.name ?? ""}
         notifications={notifications}
         hasUnreadMessages={unread.totalUnreadCount > 0}
+        searchProjects={searchProjects}
+        searchCarpenters={searchCarpenters}
       >
         {children}
       </OwnerShell>

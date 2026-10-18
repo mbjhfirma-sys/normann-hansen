@@ -3,6 +3,7 @@ import { requireOwnerSession } from "@/lib/data/session";
 import {
   getProjectDetail,
   getProjectAssignees,
+  listProjectAssigneesForManagement,
   getProjectDepth,
   getProjectTimeTargetSplit,
   getProjectPhaseSummaries,
@@ -12,6 +13,7 @@ import {
 import { listTasks } from "@/lib/data/tasks";
 import { getTodayTeamStatus } from "@/lib/data/time-entries";
 import { listExtraWorkCasesForProject } from "@/lib/data/extra-work";
+import { listCarpenters } from "@/lib/data/users";
 import { getBonusRatePerHour } from "@/lib/data/settings";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
 import { copenhagenDateString, formatRelativeCopenhagen } from "@/lib/time";
@@ -20,6 +22,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { NewProjectDialog } from "@/components/projects/new-project-dialog";
 import { StatCard } from "@/components/projects/stat-card";
 import { ExtraWorkCasesPanel } from "@/components/projects/extra-work-cases-panel";
+import { TeamManagementPanel } from "@/components/projects/team-management-panel";
 import { computeTimeBalance } from "@/lib/time-balance";
 import { TimeTargetCard } from "@/components/projects/time-target-card";
 import { SetTargetDialog } from "@/components/projects/set-target-dialog";
@@ -63,9 +66,25 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
   const projectId = Number(id);
   const session = await requireOwnerSession();
 
-  const [project, assignees, tasks, teamStatus, activity, forecast, depth, extraWorkCases, ownHours, bonusRatePerHour] = await Promise.all([
+  const [
+    project,
+    assignees,
+    managedAssignees,
+    carpenters,
+    tasks,
+    teamStatus,
+    activity,
+    forecast,
+    depth,
+    extraWorkCases,
+    ownHours,
+    bonusRatePerHour,
+    phases,
+  ] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
+    listProjectAssigneesForManagement(session, projectId),
+    listCarpenters(session),
     listTasks(session, projectId),
     getTodayTeamStatus(session),
     getProjectActivity(session, projectId),
@@ -74,12 +93,13 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     listExtraWorkCasesForProject(session, projectId),
     getProjectTimeTargetSplit(session, projectId),
     getBonusRatePerHour(session),
+    // Runs alongside everything else rather than after it - a Blok (depth 2)
+    // is a leaf with no children of its own, so this naturally resolves to
+    // [] for one without needing to wait on `depth` first.
+    getProjectPhaseSummaries(session, projectId),
   ]);
-  // A Blok (depth 2) is a leaf - it can't have its own children, so there's
-  // nothing to list and no "Tilføj ..." button to offer.
-  const phases = depth < 2 ? await getProjectPhaseSummaries(session, projectId) : [];
-  const phaseLabel = depth === 0 ? "fase" : "blok";
-  const phaseSectionLabel = depth === 0 ? "Faser" : "Blokke";
+  const phaseLabel = "blok";
+  const phaseSectionLabel = "Blokke";
 
   const completedCount = tasks.filter((t) => t.status === "completed").length;
   const progress = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
@@ -122,7 +142,13 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
         <SetTargetDialog projectId={project.id} targetMinutes={ownHours.targetMinutes} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <StatCard
+          icon="schedule"
+          label="Timer i alt"
+          value={`${formatHours(ownHours.totalMinutes)}t`}
+          sublabel={ownHours.extraMinutes > 0 ? `heraf ${formatHours(ownHours.extraMinutes)}t ekstraarbejde` : undefined}
+        />
         <StatCard icon="event" label="Dage tilbage" value={daysLeftValue} sublabel={daysLeftSub} tone={daysLeftTone} />
         <StatCard icon="trending_up" label="Fremgang" value={`${progress}%`} sublabel={`${completedCount} af ${tasks.length} opgaver`} />
         <StatCard
@@ -145,29 +171,18 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4 items-start">
         <div className="flex flex-col gap-4">
-          <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5 grid grid-cols-1 md:grid-cols-2 gap-gutter">
-            <div>
-              <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-2">Periode</h4>
-              <p className="font-body-md text-body-md text-on-surface">
-                {project.startDate ?? "–"} til {project.endDate ?? "–"}
-              </p>
-            </div>
-            <div>
-              <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-2">Tilknyttede medarbejdere</h4>
-              {assignees.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {assignees.map((a) => (
-                    <span key={a.id} className="inline-flex items-center gap-1.5 bg-surface-container-low rounded-full pl-1 pr-2.5 py-1">
-                      <Avatar name={a.name} size={20} />
-                      <span className="font-label-md text-label-md text-on-surface font-medium">{a.name}</span>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="font-body-md text-body-md text-on-surface-variant">Ingen tilknyttet</p>
-              )}
-            </div>
+          <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
+            <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-2">Periode</h4>
+            <p className="font-body-md text-body-md text-on-surface">
+              {project.startDate ?? "–"} til {project.endDate ?? "–"}
+            </p>
           </div>
+
+          <TeamManagementPanel
+            projectId={project.id}
+            assignees={managedAssignees.map((a) => ({ id: a.id, name: a.name, removedAt: a.removedAt ? a.removedAt.toISOString() : null }))}
+            allCarpenters={carpenters.map((c) => ({ id: c.id, name: c.name }))}
+          />
 
           {todayTeam.length > 0 && (
             <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
@@ -187,9 +202,8 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
               {phases.length === 0 ? (
                 <div className="border border-dashed border-outline-variant rounded-lg p-6 text-center">
                   <p className="font-body-md text-body-md text-on-surface-variant max-w-md mx-auto">
-                    {depth === 0
-                      ? "Dette projekt har endnu ingen faser. Tilføj en fase, hvis arbejdet foregår på flere adresser under samme projekt."
-                      : "Denne fase har endnu ingen blokke. Tilføj en, hvis arbejdet er opdelt i flere huse/blokke under denne fase."}
+                    Dette projekt har endnu ingen blokke. Tilføj en blok, hvis arbejdet er opdelt i flere huse/blokke under dette
+                    projekt.
                   </p>
                 </div>
               ) : (

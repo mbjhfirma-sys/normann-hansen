@@ -3,7 +3,6 @@ import { requireSession } from "@/lib/data/session";
 import {
   getProjectDetail,
   getProjectAssignees,
-  getProjectDepth,
   getProjectTimeTargetSplit,
   getProjectPhases,
   getProjectActivity,
@@ -53,21 +52,18 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
   const projectId = Number(id);
   const session = await requireSession();
 
-  const [project, assignees, tasks, activity, forecast, ownHours, depth, bonusRatePerHour] = await Promise.all([
+  const [project, assignees, tasks, activity, forecast, ownHours, bonusRatePerHour, phases] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
     listTasks(session, projectId),
     getProjectActivity(session, projectId),
     getCopenhagenWeekdayForecast(),
     getProjectTimeTargetSplit(session, projectId),
-    getProjectDepth(session, projectId),
     getBonusRatePerHour(session),
+    // A Blok is a leaf with no children of its own, so this naturally
+    // resolves to [] for one. Matches the owner's equivalent page.
+    getProjectPhases(session, projectId),
   ]);
-  // A Blok (depth 2) is a leaf - matches the owner's equivalent page. Was
-  // previously gated on parentProjectId == null, which only ever fetched
-  // children for a top-level Project and silently hid an Etape's own
-  // Blokke list even when the carpenter could otherwise view the Etape.
-  const phases = depth < 2 ? await getProjectPhases(session, projectId) : [];
 
   const completedCount = tasks.filter((t) => t.status === "completed").length;
   const progress = tasks.length === 0 ? 0 : Math.round((completedCount / tasks.length) * 100);
@@ -153,9 +149,7 @@ export default async function CarpenterProjectOverviewPage({ params }: { params:
 
           {phases.length > 0 && (
             <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
-              <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-3">
-                {depth === 0 ? "Faser" : "Blokke"} ({phases.length})
-              </h4>
+              <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-3">Blokke ({phases.length})</h4>
               <div className="border border-surface-variant rounded-xl overflow-hidden divide-y divide-surface-variant">
                 {phases.map((phase) => (
                   <Link

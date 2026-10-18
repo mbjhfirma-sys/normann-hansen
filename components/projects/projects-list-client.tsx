@@ -196,7 +196,7 @@ export function ProjectsListClient({ projects }: { projects: ProjectOverviewRow[
                           <button
                             type="button"
                             onClick={() => toggleExpanded(project.id)}
-                            aria-label={isExpanded ? "Skjul faser" : "Vis faser"}
+                            aria-label={isExpanded ? "Skjul blokke" : "Vis blokke"}
                             className="p-1.5 text-on-surface-variant hover:text-primary"
                           >
                             <span className="material-symbols-outlined text-[18px]">
@@ -214,7 +214,7 @@ export function ProjectsListClient({ projects }: { projects: ProjectOverviewRow[
                             {project.name}
                             {hasPhases && (
                               <span className="font-label-md text-label-md text-on-surface-variant font-normal">
-                                {project.phases.length} fase{project.phases.length === 1 ? "" : "r"}
+                                {project.phases.length} blok{project.phases.length === 1 ? "" : "ke"}
                               </span>
                             )}
                           </span>

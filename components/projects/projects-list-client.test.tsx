@@ -155,14 +155,14 @@ describe("ProjectsListClient", () => {
   it("keeps a multi-phase project's phases hidden until expanded", () => {
     render(<ProjectsListClient projects={[bigProject]} />);
     expect(screen.getByText("Nyt kvarter")).toBeInTheDocument();
-    expect(screen.getByText("2 faser")).toBeInTheDocument();
+    expect(screen.getByText("2 blokke")).toBeInTheDocument();
     expect(screen.queryByText("Tag A")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Vis faser"));
+    fireEvent.click(screen.getByLabelText("Vis blokke"));
     expect(screen.getByText("Tag A")).toBeInTheDocument();
     expect(screen.getByText("Tag B")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Skjul faser"));
+    fireEvent.click(screen.getByLabelText("Skjul blokke"));
     expect(screen.queryByText("Tag A")).not.toBeInTheDocument();
   });
 

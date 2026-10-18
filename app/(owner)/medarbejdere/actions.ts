@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireOwnerSession } from "@/lib/data/session";
-import { createCarpenter, resetCarpenterPassword, updateCarpenterUsername } from "@/lib/data/users";
+import { createCarpenter, resetCarpenterPassword, updateCarpenterUsername, setCarpenterArchived } from "@/lib/data/users";
 import { parseCreateCarpenterInput, parseResetPasswordInput, parseUpdateUsernameInput } from "./validation";
 
 export type CreateCarpenterResult = { error?: string };
@@ -53,6 +53,21 @@ export async function updateCarpenterUsernameAction(userId: number, formData: Fo
     await updateCarpenterUsername(session, userId, parsed.data.username);
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Kunne ikke skifte brugernavn" };
+  }
+  revalidatePath("/medarbejdere");
+  revalidatePath(`/medarbejdere/${userId}`);
+  return {};
+}
+
+export type SetArchivedResult = { error?: string };
+
+/** Toggles whether this carpenter counts as "active" for default-assignment pickers (new project/Etape/Blok team, Kalender's carpenter list) - does not touch login, history, or existing project assignments. */
+export async function setCarpenterArchivedAction(userId: number, archived: boolean): Promise<SetArchivedResult> {
+  const session = await requireOwnerSession();
+  try {
+    await setCarpenterArchived(session, userId, archived);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke opdatere status" };
   }
   revalidatePath("/medarbejdere");
   revalidatePath(`/medarbejdere/${userId}`);

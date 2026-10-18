@@ -149,6 +149,36 @@ describe("WeekGrid", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("shows registered time for a day only after the toggle is switched on", () => {
+    const actualEntries = [
+      { id: 100, userId: 1, projectId: 10, projectName: "Nyt tag", date: "2026-09-07", startTime: "07:00", endTime: "15:00", minutes: 480, workType: "production" as const },
+    ];
+    renderGrid({ actualEntries });
+    expect(screen.queryByText("Registreret")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Vis registreret tid"));
+    expect(screen.getByText("Registreret")).toBeInTheDocument();
+    expect(screen.getByText(/Nyt tag · 8,0t/)).toBeInTheDocument();
+  });
+
+  it("flags a mismatch when the registered project differs from what was planned", () => {
+    const actualEntries = [
+      { id: 101, userId: 1, projectId: 11, projectName: "Ny terrasse", date: "2026-09-07", startTime: "07:00", endTime: "15:00", minutes: 480, workType: "production" as const },
+    ];
+    renderGrid({ actualEntries });
+    fireEvent.click(screen.getByText("Vis registreret tid"));
+    expect(screen.getByText(/Ny terrasse · 8,0t/).closest("div")).toHaveClass("border-error/50");
+  });
+
+  it("renders the missing-registrations banner when there are entries", () => {
+    renderGrid({ missingRegistrations: [{ userId: 1, userName: "Mads Jensen" }] });
+    expect(screen.getByText("Manglende registrering i går")).toBeInTheDocument();
+  });
+
+  it("hides the missing-registrations banner when there are none", () => {
+    renderGrid({ missingRegistrations: [] });
+    expect(screen.queryByText("Manglende registrering i går")).not.toBeInTheDocument();
+  });
+
   it("refreshes the page after copying the previous week", async () => {
     copyPreviousWeekAction.mockResolvedValue({
       created: [

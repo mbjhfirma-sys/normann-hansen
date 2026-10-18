@@ -99,16 +99,20 @@ describe("createProject", () => {
     cleanupProjects.push(top.id);
 
     const etape = await createProject(sessionFor(owner), { name: "Etape A", parentProjectId: top.id });
-    expect(etape.address).toBe("Hovedgade 1");
-
     const blok = await createProject(sessionFor(owner), { name: "Hus 1", parentProjectId: etape.id, address: "Hovedgade 1B" });
-    expect(blok.address).toBe("Hovedgade 1B");
 
-    // Deepest first: a parent can't be deleted while a child still points at
-    // it via parentProjectId, and cleanupProjects' afterEach runs in
-    // parallel, so these two must not go through it.
-    await deleteTestProject(blok.id);
-    await deleteTestProject(etape.id);
+    try {
+      expect(etape.address).toBe("Hovedgade 1");
+      expect(blok.address).toBe("Hovedgade 1B");
+    } finally {
+      // Deepest first: a parent can't be deleted while a child still points at
+      // it via parentProjectId, and cleanupProjects' afterEach runs in
+      // parallel, so these two must not go through it. In a finally, so a
+      // failed assertion above still doesn't orphan them and break top's own
+      // cleanup.
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
   });
 
   it("refuses a third level (a project under a Blok)", async () => {
@@ -759,7 +763,7 @@ describe("deleteProject", () => {
     cleanupProjects.push(parent.id);
     const phase = await createProject(sessionFor(owner), { name: "Phase 1", address: "Test", parentProjectId: parent.id });
 
-    await expect(deleteProject(sessionFor(owner), parent.id)).rejects.toThrow("faser");
+    await expect(deleteProject(sessionFor(owner), parent.id)).rejects.toThrow("blokke");
 
     await deleteTestProject(phase.id);
   });

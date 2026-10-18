@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
 import { listCarpenters } from "@/lib/data/users";
 import { getWeekSchedule, getRecentScheduleActivity } from "@/lib/data/schedule";
-import { listSchedulableProjects } from "@/lib/data/projects";
+import { getWeekActualTimeEntries, getMissingRegistrations } from "@/lib/data/time-entries";
+import { listSchedulableProjects, listRemovedAssignments } from "@/lib/data/projects";
 import { getWeeklyHoursTarget } from "@/lib/data/settings";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
@@ -13,14 +14,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const session = await requireOwnerSession();
   const weekStart = week ?? getMondayOf(new Date());
 
-  const [carpenters, entries, projects, forecast, activity, weeklyHoursTarget] = await Promise.all([
-    listCarpenters(session),
-    getWeekSchedule(session, weekStart),
-    listSchedulableProjects(session),
-    getCopenhagenWeekdayForecast(),
-    getRecentScheduleActivity(session),
-    getWeeklyHoursTarget(session),
-  ]);
+  const [carpenters, entries, projects, forecast, activity, weeklyHoursTarget, removedAssignments, actualEntries, missingRegistrations] =
+    await Promise.all([
+      listCarpenters(session),
+      getWeekSchedule(session, weekStart),
+      listSchedulableProjects(session),
+      getCopenhagenWeekdayForecast(),
+      getRecentScheduleActivity(session),
+      getWeeklyHoursTarget(session),
+      listRemovedAssignments(session),
+      getWeekActualTimeEntries(session, weekStart),
+      getMissingRegistrations(session),
+    ]);
 
   return (
     <div className="space-y-gutter">
@@ -57,6 +62,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         forecast={forecast}
         activity={activity}
         weeklyHoursTarget={weeklyHoursTarget}
+        removedAssignments={removedAssignments}
+        actualEntries={actualEntries}
+        missingRegistrations={missingRegistrations}
       />
     </div>
   );

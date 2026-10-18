@@ -37,6 +37,7 @@ export function AssignmentDialog({
   state,
   carpenters,
   projects,
+  removedAssignments = [],
   onClose,
   onSaved,
   onDeleted,
@@ -44,6 +45,7 @@ export function AssignmentDialog({
   state: DialogState;
   carpenters: Carpenter[];
   projects: Project[];
+  removedAssignments?: { projectId: number; userId: number }[];
   onClose: () => void;
   onSaved: (entry: ScheduleEntry) => void;
   onDeleted: (entryId: number) => void;
@@ -55,6 +57,12 @@ export function AssignmentDialog({
   const [startTime, setStartTime] = useState(isEdit ? state.entry.startTime.slice(0, 5) : "07:00");
   const [endTime, setEndTime] = useState(isEdit ? state.entry.endTime.slice(0, 5) : defaultEndTimeFor(state.date));
   const [error, setError] = useState<string | null>(null);
+
+  // The carpenter was explicitly removed from this project's team - a shift
+  // can still be scheduled, but it won't by itself restore their access to
+  // log time against it (ensureProjectAssignment never resurrects a
+  // soft-removed row). Use Projekter's team panel to re-add them first.
+  const isRemovedPair = removedAssignments.some((r) => r.projectId === projectId && r.userId === userId);
 
   async function handleSave() {
     try {
@@ -129,6 +137,12 @@ export function AssignmentDialog({
             <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
           </div>
         </div>
+        {isRemovedPair && (
+          <p className="font-body-md text-body-md text-error">
+            Denne medarbejder er fjernet fra projektets team. Vagten kan oprettes, men medarbejderen får ikke adgang til at
+            registrere timer på projektet igen, før de tilføjes på ny under projektets Overblik-fane.
+          </p>
+        )}
         {error && <p className="font-body-md text-body-md text-error">{error}</p>}
         <div className="flex justify-between pt-2">
           {isEdit ? (

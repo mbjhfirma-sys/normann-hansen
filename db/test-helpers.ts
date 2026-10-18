@@ -52,8 +52,36 @@ export async function createTestProject(
   return project;
 }
 
+function isForeignKeyViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  if ((err as { code?: unknown }).code === "23503") return true;
+  const cause = (err as { cause?: unknown }).cause;
+  return !!cause && typeof cause === "object" && (cause as { code?: unknown }).code === "23503";
+}
+
 export async function deleteTestUser(id: number) {
-  await db.delete(users).where(eq(users.id, id));
+  // createProject now auto-assigns every active carpenter to a new top-level
+  // project (see lib/data/projects.ts), so a throwaway test carpenter can be
+  // swept into an unrelated, concurrently-running test's project without the
+  // owning test knowing about it. Clearing any project_assignments row for
+  // this user first - regardless of which project - handles that for every
+  // test that doesn't already manage its own assignments explicitly (a
+  // no-op for the ones that do).
+  //
+  // The two deletes below aren't transactional (this driver/codebase doesn't
+  // use transactions), so a concurrent createProject can still insert a
+  // fresh assignment row for this user in the gap between them. Retry a
+  // few times rather than failing outright - the window a retry has to beat
+  // is just "one more concurrent insert", not the original's.
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await db.delete(projectAssignments).where(eq(projectAssignments.userId, id));
+    try {
+      await db.delete(users).where(eq(users.id, id));
+      return;
+    } catch (err) {
+      if (!isForeignKeyViolation(err) || attempt === 5) throw err;
+    }
+  }
 }
 
 export async function deleteTestProject(id: number) {

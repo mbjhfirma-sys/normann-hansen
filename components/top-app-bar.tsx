@@ -1,4 +1,5 @@
 import { NotificationBell } from "@/components/notification-bell";
+import { SearchModal } from "@/components/search-modal";
 import { markNotificationsReadAction } from "@/app/actions";
 import type { Notification } from "@/lib/data/notifications";
 
@@ -6,10 +7,14 @@ export function TopAppBar({
   userName,
   notifications,
   onMenuClick,
+  searchProjects,
+  searchCarpenters,
 }: {
   userName: string;
   notifications: Notification[];
   onMenuClick?: () => void;
+  searchProjects: { id: number; name: string; address: string }[];
+  searchCarpenters: { id: number; name: string }[];
 }) {
   const initial = userName.charAt(0).toUpperCase();
 
@@ -24,12 +29,7 @@ export function TopAppBar({
         >
           <span className="material-symbols-outlined">menu</span>
         </button>
-        <div className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-[10px] bg-surface-container-lowest border border-surface-variant text-on-surface-variant text-xs">
-          <span className="material-symbols-outlined text-[14px]">search</span>
-          <span>
-            Søg <span className="text-outline">Ctrl K</span>
-          </span>
-        </div>
+        <SearchModal projects={searchProjects} carpenters={searchCarpenters} />
       </div>
       <div className="flex items-center gap-3">
         <NotificationBell notifications={notifications} onMarkAllRead={markNotificationsReadAction} />

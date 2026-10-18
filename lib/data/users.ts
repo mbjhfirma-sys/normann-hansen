@@ -1,4 +1,4 @@
-import { and, eq, gte, lt } from "drizzle-orm";
+import { and, eq, gte, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
@@ -13,12 +13,35 @@ function requireOwner(session: AppSession) {
   }
 }
 
-export async function listCarpenters(session: AppSession) {
+export async function listCarpenters(session: AppSession, options?: { includeArchived?: boolean }) {
   requireOwner(session);
+  const conditions = [eq(users.role, "carpenter")];
+  if (!options?.includeArchived) conditions.push(isNull(users.archivedAt));
   return db
-    .select({ id: users.id, name: users.name, username: users.username, role: users.role, avatarUrl: users.avatarUrl, phone: users.phone, createdAt: users.createdAt })
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      role: users.role,
+      avatarUrl: users.avatarUrl,
+      phone: users.phone,
+      createdAt: users.createdAt,
+      archivedAt: users.archivedAt,
+    })
     .from(users)
-    .where(eq(users.role, "carpenter"));
+    .where(and(...conditions));
+}
+
+/** Owner-only: toggles whether a carpenter counts as "active" for default-assignment pickers (new project/Etape/Blok team, Kalender's carpenter list). Never touches their login, history, or existing project assignments. */
+export async function setCarpenterArchived(session: AppSession, userId: number, archived: boolean) {
+  requireOwner(session);
+  const [carpenter] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.role, "carpenter")))
+    .limit(1);
+  if (!carpenter) throw new Error("Employee not found");
+  await db.update(users).set({ archivedAt: archived ? new Date() : null }).where(eq(users.id, carpenter.id));
 }
 
 export async function createCarpenter(
@@ -97,6 +120,7 @@ export async function getCarpenter(session: AppSession, userId: number) {
       avatarUrl: users.avatarUrl,
       phone: users.phone,
       createdAt: users.createdAt,
+      archivedAt: users.archivedAt,
     })
     .from(users)
     .where(and(eq(users.id, userId), eq(users.role, "carpenter")))

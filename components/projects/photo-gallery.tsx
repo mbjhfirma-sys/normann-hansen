@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -13,22 +13,62 @@ interface Photo {
   blobUrl: string;
   note: string | null;
   createdAt: Date;
+  userId: number;
   userName: string;
+  taskId: number | null;
+  taskTitle: string | null;
+  extraWorkCaseId: number | null;
+  extraWorkCaseTitle: string | null;
+}
+interface TaskOption {
+  id: number;
+  title: string;
+}
+interface ExtraWorkCaseOption {
+  id: number;
+  title: string;
 }
 
 export function PhotoGallery({
   projectId,
   photos,
+  tasks = [],
+  extraWorkCases = [],
+  defaultTag,
   onUpload,
 }: {
   projectId: number;
   photos: Photo[];
+  tasks?: TaskOption[];
+  extraWorkCases?: ExtraWorkCaseOption[];
+  defaultTag?: string;
   onUpload: (projectId: number, formData: FormData) => Promise<void>;
 }) {
   const [preview, setPreview] = useState<Photo | null>(null);
+  const [filterTag, setFilterTag] = useState("");
+  const [filterUploaderId, setFilterUploaderId] = useState("");
   const { showToast } = useToast();
 
   const contributorCount = new Set(photos.map((p) => p.userName)).size;
+  const uploaders = useMemo(() => {
+    const byId = new Map(photos.map((p) => [p.userId, p.userName]));
+    return [...byId.entries()].map(([id, name]) => ({ id, name }));
+  }, [photos]);
+
+  const filteredPhotos = useMemo(() => {
+    return photos.filter((p) => {
+      if (filterTag) {
+        const [kind, idStr] = filterTag.split(":");
+        const id = Number(idStr);
+        if (kind === "task" && p.taskId !== id) return false;
+        if (kind === "extra" && p.extraWorkCaseId !== id) return false;
+      }
+      if (filterUploaderId && p.userId !== Number(filterUploaderId)) return false;
+      return true;
+    });
+  }, [photos, filterTag, filterUploaderId]);
+
+  const hasTagOptions = tasks.length > 0 || extraWorkCases.length > 0;
 
   return (
     <div className="space-y-gutter">
@@ -45,8 +85,11 @@ export function PhotoGallery({
         action={async (formData) => {
           try {
             await onUpload(projectId, formData);
-          } catch {
-            showToast("Kunne ikke uploade billedet", "error");
+          } catch (err) {
+            // Surface the real reason (wrong file type, size, a network
+            // failure, etc.) instead of a generic message that gives no clue
+            // why the upload actually failed.
+            showToast(err instanceof Error && err.message ? err.message : "Kunne ikke uploade billedet", "error");
             return;
           }
           showToast("Billede uploadet");
@@ -54,22 +97,98 @@ export function PhotoGallery({
       >
         <input type="file" name="file" accept="image/*" required className="font-body-md text-body-md" />
         <Input name="note" placeholder="Note (valgfri)" className="flex-1 min-w-[160px]" />
+        {hasTagOptions && (
+          <select
+            name="tag"
+            defaultValue={defaultTag ?? ""}
+            className="rounded-lg border border-outline-variant bg-surface px-2.5 py-1.5 font-label-md text-label-md text-on-surface"
+          >
+            <option value="">Ingen tag</option>
+            {tasks.length > 0 && (
+              <optgroup label="Opgaver">
+                {tasks.map((t) => (
+                  <option key={`task:${t.id}`} value={`task:${t.id}`}>
+                    {t.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {extraWorkCases.length > 0 && (
+              <optgroup label="Ekstraopgaver">
+                {extraWorkCases.map((c) => (
+                  <option key={`extra:${c.id}`} value={`extra:${c.id}`}>
+                    {c.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        )}
         <Button type="submit">Upload</Button>
       </form>
 
+      {photos.length > 0 && (hasTagOptions || uploaders.length > 1) && (
+        <div className="flex flex-wrap gap-2">
+          {hasTagOptions && (
+            <select
+              value={filterTag}
+              onChange={(e) => setFilterTag(e.target.value)}
+              className="rounded-lg border border-outline-variant bg-surface px-2.5 py-1.5 font-label-md text-label-md text-on-surface"
+            >
+              <option value="">Alle tags</option>
+              {tasks.length > 0 && (
+                <optgroup label="Opgaver">
+                  {tasks.map((t) => (
+                    <option key={`task:${t.id}`} value={`task:${t.id}`}>
+                      {t.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {extraWorkCases.length > 0 && (
+                <optgroup label="Ekstraopgaver">
+                  {extraWorkCases.map((c) => (
+                    <option key={`extra:${c.id}`} value={`extra:${c.id}`}>
+                      {c.title}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          )}
+          {uploaders.length > 1 && (
+            <select
+              value={filterUploaderId}
+              onChange={(e) => setFilterUploaderId(e.target.value)}
+              className="rounded-lg border border-outline-variant bg-surface px-2.5 py-1.5 font-label-md text-label-md text-on-surface"
+            >
+              <option value="">Alle medarbejdere</option>
+              {uploaders.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
       {photos.length === 0 ? (
         <p className="font-body-md text-body-md text-on-surface-variant">Ingen billeder endnu.</p>
+      ) : filteredPhotos.length === 0 ? (
+        <p className="font-body-md text-body-md text-on-surface-variant">Ingen billeder matcher filtret.</p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-gutter">
-          {photos.map((photo) => {
+          {filteredPhotos.map((photo) => {
             const isImage = isLikelyImageUrl(photo.blobUrl);
+            const tagLabel = photo.taskTitle ?? photo.extraWorkCaseTitle;
             return (
               <button
                 key={photo.id}
                 onClick={() => (isImage ? setPreview(photo) : window.open(photo.blobUrl, "_blank", "noopener"))}
                 className="text-left rounded-lg border border-surface-variant overflow-hidden bg-surface-container-lowest hover:shadow-md transition-shadow"
               >
-                <div className="aspect-square overflow-hidden">
+                <div className="aspect-square overflow-hidden relative">
                   {isImage ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={photo.blobUrl} alt={photo.note ?? "Projektbillede"} className="w-full h-full object-cover" />
@@ -78,6 +197,11 @@ export function PhotoGallery({
                       <span className="material-symbols-outlined text-[32px]">description</span>
                       <span className="font-label-md text-[10px]">Åbn fil</span>
                     </div>
+                  )}
+                  {tagLabel && (
+                    <span className="absolute top-1.5 left-1.5 bg-surface/90 rounded-full px-2 py-0.5 font-label-md text-[10px] text-on-surface truncate max-w-[90%]">
+                      {tagLabel}
+                    </span>
                   )}
                 </div>
                 <div className="px-2.5 py-2">

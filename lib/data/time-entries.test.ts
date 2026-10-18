@@ -8,6 +8,7 @@ import {
   getProjectHours,
   getTodayTotalMinutes,
   getMissingRegistrations,
+  getWeekActualTimeEntries,
   listWeekTimeEntriesForReview,
   updateTimeEntry,
   createTimeEntry,
@@ -628,6 +629,62 @@ describe("getMissingRegistrations", () => {
 
     const missing = await getMissingRegistrations(session);
     expect(missing.some((m) => m.userId === carpenter.id)).toBe(true);
+  });
+});
+
+describe("getWeekActualTimeEntries", () => {
+  const cleanupUsers: number[] = [];
+  const cleanupProjects: number[] = [];
+  const cleanupEntryIds: number[] = [];
+
+  afterEach(async () => {
+    for (const id of cleanupEntryIds.splice(0)) await db.delete(timeEntries).where(eq(timeEntries.id, id));
+    for (const id of cleanupProjects.splice(0)) await deleteTestProject(id);
+    for (const id of cleanupUsers.splice(0)) await deleteTestUser(id);
+  });
+
+  it("returns entries within the week window and excludes ones outside it", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject({ name: "Nyt tag" });
+    cleanupProjects.push(project.id);
+
+    const [inWeek] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T15:00:00Z"),
+      })
+      .returning();
+    cleanupEntryIds.push(inWeek.id);
+    const [outOfWeek] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-20T07:00:00Z"),
+        endedAt: new Date("2026-09-20T15:00:00Z"),
+      })
+      .returning();
+    cleanupEntryIds.push(outOfWeek.id);
+
+    const result = await getWeekActualTimeEntries(ownerSession(owner.id), "2026-09-07");
+    expect(result.some((r) => r.id === inWeek.id)).toBe(true);
+    expect(result.some((r) => r.id === outOfWeek.id)).toBe(false);
+    const row = result.find((r) => r.id === inWeek.id)!;
+    expect(row).toMatchObject({ userId: carpenter.id, projectId: project.id, projectName: "Nyt tag", minutes: 480, workType: "production" });
+  });
+
+  it("rejects a carpenter session", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    await expect(getWeekActualTimeEntries(carpenterSessionFor(carpenter.id), "2026-09-07")).rejects.toThrow("Not authorized");
   });
 });
 

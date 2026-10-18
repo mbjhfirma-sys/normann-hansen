@@ -25,7 +25,7 @@ export default async function CarpenterHomePage() {
   const today = copenhagenDateString(new Date());
   const weekStart = getMondayOf(new Date());
 
-  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, bonusRatePerHour, unread, forecast, ownerContact, openExtraWorkCases] =
+  const [status, myProjects, weekSchedule, weekHours, weeklyHoursTarget, bonusRatePerHour, unread, forecast, ownerContact, openExtraWorkCases, broadcastMessages] =
     await Promise.all([
       getMyDayStatus(session),
       listMyProjects(session),
@@ -37,12 +37,10 @@ export default async function CarpenterHomePage() {
       getCopenhagenWeekdayForecast(),
       getOwnerContact(session),
       listMyOpenExtraWorkCases(session),
+      // getBroadcastMessages doesn't depend on anything else here - only
+      // getDirectMessages (below) genuinely needs ownerContact's id.
+      getBroadcastMessages(session),
     ]);
-
-  const [broadcastMessages, directMessages] = await Promise.all([
-    getBroadcastMessages(session),
-    ownerContact ? getDirectMessages(session, ownerContact.id) : Promise.resolve([]),
-  ]);
 
   const todaySchedule = weekSchedule
     .filter((entry) => entry.date === today)
@@ -54,16 +52,34 @@ export default async function CarpenterHomePage() {
   // in which case there's nothing to show and the card is omitted below).
   const activeProjectId = resolveActiveProjectId(todaySchedule, status.entries);
 
+  // These three only depend on results already available above (ownerContact,
+  // activeProjectId, myProjects) - not on each other - so they run in one
+  // batch instead of three sequential round trips.
+  const [directMessages, activeProjectData, timeTargets] = await Promise.all([
+    ownerContact ? getDirectMessages(session, ownerContact.id) : Promise.resolve([]),
+    activeProjectId
+      ? Promise.all([
+          getProjectAssignees(session, activeProjectId),
+          listTasks(session, activeProjectId),
+          listProjectMaterialRequests(session, activeProjectId),
+        ])
+      : Promise.resolve(null),
+    // Independent of activeProjectId on purpose: a target must be visible
+    // whenever the owner has set one on an assigned project, regardless of
+    // whether that project happens to be scheduled or logged today - the
+    // employee shouldn't have to log hours first just to see their own bonus
+    // status.
+    Promise.all(myProjects.map((p) => getProjectTimeTargetSplit(session, p.id).then((split) => ({ project: p, split })))).then((entries) =>
+      entries.filter((entry) => entry.split.targetMinutes != null)
+    ),
+  ]);
+
   let crew: { id: number; name: string }[] = [];
   let tasks: Awaited<ReturnType<typeof listTasks>> = [];
   let pendingMaterialCount: number | null = null;
   let latestMaterialRequest: Awaited<ReturnType<typeof listProjectMaterialRequests>>[number] | null = null;
-  if (activeProjectId) {
-    const [crewResult, tasksResult, materialRequests] = await Promise.all([
-      getProjectAssignees(session, activeProjectId),
-      listTasks(session, activeProjectId),
-      listProjectMaterialRequests(session, activeProjectId),
-    ]);
+  if (activeProjectData) {
+    const [crewResult, tasksResult, materialRequests] = activeProjectData;
     crew = crewResult;
     tasks = tasksResult;
     const pending = materialRequests.filter((r) => r.status === "pending");
@@ -73,15 +89,6 @@ export default async function CarpenterHomePage() {
 
   const activeProject = activeProjectId ? (myProjects.find((p) => p.id === activeProjectId) ?? null) : null;
   const activeSchedule = todaySchedule.find((entry) => entry.projectId === activeProjectId) ?? null;
-
-  // Independent of activeProjectId on purpose: a target must be visible
-  // whenever the owner has set one on an assigned project, regardless of
-  // whether that project happens to be scheduled or logged today - the
-  // employee shouldn't have to log hours first just to see their own bonus
-  // status.
-  const timeTargets = (
-    await Promise.all(myProjects.map((p) => getProjectTimeTargetSplit(session, p.id).then((split) => ({ project: p, split }))))
-  ).filter((entry) => entry.split.targetMinutes != null);
 
   const allMessages = [...broadcastMessages, ...directMessages].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const latestMessage = allMessages[0] ?? null;

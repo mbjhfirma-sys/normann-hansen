@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { extraWorkCases, projects, projectAssignments, timeEntries, users } from "@/db/schema";
 import { getProjectDetail } from "./projects";
@@ -65,7 +65,9 @@ export async function canLogExtraWork(userId: number, caseProjectId: number): Pr
   const [assignment] = await db
     .select({ id: projectAssignments.id })
     .from(projectAssignments)
-    .where(and(eq(projectAssignments.userId, userId), inArray(projectAssignments.projectId, treeIds)))
+    .where(
+      and(eq(projectAssignments.userId, userId), inArray(projectAssignments.projectId, treeIds), isNull(projectAssignments.removedAt))
+    )
     .limit(1);
   return !!assignment;
 }
@@ -122,7 +124,7 @@ export async function listMyOpenExtraWorkCases(session: AppSession) {
   const assignments = await db
     .select({ projectId: projectAssignments.projectId })
     .from(projectAssignments)
-    .where(eq(projectAssignments.userId, session.user.id));
+    .where(and(eq(projectAssignments.userId, session.user.id), isNull(projectAssignments.removedAt)));
   if (assignments.length === 0) return [];
 
   const byId = await getAllProjectNodes();

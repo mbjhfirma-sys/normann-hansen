@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
 import { getProjectHours } from "@/lib/data/time-entries";
-import { getProjectDepth, getProjectPhaseSummaries } from "@/lib/data/projects";
+import { getProjectPhaseSummaries, getProjectHoursTree } from "@/lib/data/projects";
+import { listExtraWorkCasesForProject } from "@/lib/data/extra-work";
+import { listCarpenters } from "@/lib/data/users";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
 import { Avatar } from "@/components/ui/avatar";
 import { StatCard } from "@/components/projects/stat-card";
+import { HoursTreeView } from "@/components/projects/hours-tree-view";
 
 function formatMinutes(minutes: number): string {
   const hours = minutes / 60;
@@ -24,11 +27,15 @@ export default async function ProjectHoursPage({
   const session = await requireOwnerSession();
 
   const weekStart = week ?? getMondayOf(new Date());
-  const [{ entries, totalMinutes, categories }, depth] = await Promise.all([
+  const [{ entries, totalMinutes, categories }, hoursTree, carpenters, extraWorkCases, phases] = await Promise.all([
     getProjectHours(session, projectId, weekStart),
-    getProjectDepth(session, projectId),
+    getProjectHoursTree(session, projectId),
+    listCarpenters(session),
+    listExtraWorkCasesForProject(session, projectId),
+    // A Blok is a leaf with no children of its own, so this naturally
+    // resolves to [] for one - no need to check depth first.
+    getProjectPhaseSummaries(session, projectId),
   ]);
-  const phases = depth < 2 ? await getProjectPhaseSummaries(session, projectId) : [];
 
   const sorted = [...entries].sort((a, b) => b.totalMinutes - a.totalMinutes);
   const topContributor = sorted[0];
@@ -108,11 +115,9 @@ export default async function ProjectHoursPage({
 
       {phases.length > 0 && (
         <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
-          <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-3">
-            {depth === 0 ? "Faser" : "Blokke"}
-          </h4>
+          <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-3">Blokke</h4>
           <p className="font-body-md text-body-md text-on-surface-variant mb-3">
-            Timer registreret på {depth === 0 ? "faser" : "blokke"} under dette projekt vises på deres egne Timer-faner.
+            Timer registreret på blokke under dette projekt vises på deres egne Timer-faner.
           </p>
           <div className="border border-surface-variant rounded-xl overflow-hidden divide-y divide-surface-variant">
             {phases.map((phase) => (
@@ -128,6 +133,13 @@ export default async function ProjectHoursPage({
           </div>
         </div>
       )}
+
+      <HoursTreeView
+        projectId={projectId}
+        initialTree={hoursTree}
+        carpenters={carpenters}
+        extraWorkCases={extraWorkCases}
+      />
     </div>
   );
 }

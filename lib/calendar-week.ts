@@ -15,6 +15,12 @@ export function addWeeks(weekStart: string, weeks: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+export function addDays(dateStr: string, days: number): string {
+  const d = new Date(dateStr + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 export function weekdayDates(weekStart: string): string[] {
   const dates: string[] = [];
   const d = new Date(weekStart + "T00:00:00Z");

@@ -8,7 +8,7 @@ import { createProjectAction } from "@/app/(owner)/projekter/actions";
 
 export function NewProjectDialog({
   parentProjectId,
-  label = "fase",
+  label = "blok",
 }: { parentProjectId?: number; label?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);

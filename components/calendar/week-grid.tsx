@@ -12,8 +12,11 @@ import { ActivityLog, type ScheduleActivityItem } from "./activity-log";
 import { applyMove } from "@/lib/calendar-dnd";
 import { weekdayDates, weekdayName } from "@/lib/calendar-week";
 import { buildCapacityRows, findConflictingEntryIds } from "@/lib/calendar-capacity";
+import { compareDayPlannedVsActual } from "@/lib/calendar-actual-diff";
+import type { ActualDayEntry } from "@/lib/data/time-entries";
 import type { DayForecast } from "@/lib/weather";
 import { moveScheduleEntryAction, copyPreviousWeekAction } from "@/app/(owner)/kalender/actions";
+import { MissingRegistrationsBanner, type MissingRegistration } from "./missing-registrations-banner";
 
 interface Carpenter {
   id: number;
@@ -48,6 +51,9 @@ export function WeekGrid({
   forecast,
   activity,
   weeklyHoursTarget,
+  removedAssignments = [],
+  actualEntries = [],
+  missingRegistrations = [],
 }: {
   carpenters: Carpenter[];
   projects: Project[];
@@ -56,12 +62,16 @@ export function WeekGrid({
   forecast: DayForecast[];
   activity: ScheduleActivityItem[];
   weeklyHoursTarget: number;
+  removedAssignments?: { projectId: number; userId: number }[];
+  actualEntries?: ActualDayEntry[];
+  missingRegistrations?: MissingRegistration[];
 }) {
   const [entries, setEntries] = useState(initialEntries);
   const [dialogState, setDialogState] = useState<DialogState>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [copying, setCopying] = useState(false);
+  const [showActual, setShowActual] = useState(false);
   const { showToast } = useToast();
   const router = useRouter();
   const dates = weekdayDates(weekStart);
@@ -69,6 +79,9 @@ export function WeekGrid({
   const forecastByDate = new Map(forecast.map((f) => [f.date, f]));
   const projectColors = new Map(projects.map((p, i) => [p.id, PROJECT_PALETTE[i % PROJECT_PALETTE.length]]));
   const conflictIds = findConflictingEntryIds(entries);
+  const comparisons = compareDayPlannedVsActual(entries, actualEntries);
+  const comparisonByKey = new Map(comparisons.map((c) => [`${c.userId}|${c.date}`, c]));
+  const projectNameById = new Map(projects.map((p) => [p.id, p.name]));
   const capacityRows = buildCapacityRows(
     entries,
     carpenters.map((c) => c.id),
@@ -179,6 +192,16 @@ export function WeekGrid({
           )}
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowActual((s) => !s)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border font-label-md text-label-md ${
+              showActual ? "bg-on-surface text-surface border-on-surface" : "border-outline-variant text-on-surface-variant"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">fact_check</span>
+            Vis registreret tid
+          </button>
           <button
             type="button"
             onClick={handleCopyPreviousWeek}
@@ -298,6 +321,27 @@ export function WeekGrid({
                             />
                           </div>
                         ))}
+                        {showActual &&
+                          (() => {
+                            const comparison = comparisonByKey.get(`${carpenter.id}|${date}`);
+                            const dayActual = actualEntries.filter((a) => a.userId === carpenter.id && a.date === date);
+                            if (dayActual.length === 0) return null;
+                            const mismatch = comparison ? !comparison.matches : true;
+                            return (
+                              <div
+                                className={`mt-1 rounded-lg border px-1.5 py-1 ${
+                                  mismatch ? "border-error/50 bg-error-container/30" : "border-surface-variant bg-surface-container-low"
+                                }`}
+                              >
+                                <p className="font-label-md text-[10px] text-on-surface-variant uppercase mb-0.5">Registreret</p>
+                                {dayActual.map((a) => (
+                                  <p key={a.id} className="font-label-md text-label-md text-on-surface truncate">
+                                    {projectNameById.get(a.projectId) ?? a.projectName} · {(a.minutes / 60).toFixed(1).replace(".", ",")}t
+                                  </p>
+                                ))}
+                              </div>
+                            );
+                          })()}
                       </td>
                     );
                   })}
@@ -315,6 +359,7 @@ export function WeekGrid({
         </div>
 
         <div className="w-full lg:w-72 shrink-0 flex flex-col gap-3">
+          <MissingRegistrationsBanner missing={missingRegistrations} />
           <CapacityPanel rows={capacityRows} names={namesById} />
           <ActivityLog activity={activity} />
         </div>
@@ -325,6 +370,7 @@ export function WeekGrid({
           state={dialogState}
           carpenters={carpenters}
           projects={projects}
+          removedAssignments={removedAssignments}
           onClose={() => setDialogState(null)}
           onSaved={(updated) => {
             setEntries((prev) => (prev.some((e) => e.id === updated.id) ? prev.map((e) => (e.id === updated.id ? updated : e)) : [...prev, updated]));

@@ -39,7 +39,7 @@ was still asserting on.
 - `DATABASE_URL` — Neon Postgres connection string. Required.
 - `AUTH_SECRET` — Auth.js v5 session/JWT secret. Required.
 - `BLOB_READ_WRITE_TOKEN` — Vercel Blob token, read implicitly by `@vercel/blob`.
-  Only needed for file uploads on the Billeder and Dokumenter tabs.
+  Only needed for file uploads on the Kvalitetssikring (photos) and Dokumenter tabs.
   **Not currently configured in this environment** — those uploads fail until it is set
   (the UI now surfaces a Danish error toast rather than falsely reporting success).
 - `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, `PUSHER_CLUSTER` — Pusher Channels
@@ -145,8 +145,10 @@ rotate them before any deployment with real users.
 ## Phase status
 
 **Phase 1 — owner-only core, built:** Dashboard, Kalender (weekly schedule grid
-with drag-to-move), Projekter list + create, and Project Detail's six tabs
-(Overblik, Opgaver, Timer, Billeder, Dokumenter, Noter).
+with drag-to-move), Projekter list + create, and Project Detail's seven tabs
+(Overblik, Opgaver, Materialer, Timer, Kvalitetssikring, Dokumenter, Noter) —
+"Kvalitetssikring" is where photo upload/gallery lives, not a separate
+"Billeder" tab.
 
 **Phase 2 — built:** Medarbejdere (employee list + create dialog, per-employee
 detail with Oversigt/Kalender/Timer/Projekter tabs), company-wide Timer overview
@@ -154,20 +156,52 @@ detail with Oversigt/Kalender/Timer/Projekter tabs), company-wide Timer overview
 entries — edit existing work entries or add new ones), and Indstillinger
 (company profile form + password change).
 
-**Phase 3 (this branch) — built:** the carpenter mobile experience under
-`app/(carpenter)/...`, its own bottom-tab-nav route group: Hjem (clock-in/out
-via `getMyStatus` + `clockIn`/`startBreak`/`endBreak`/`clockOut`, project
-picked from today's schedule or falling back to all assigned projects), Mit
-Kalender (read-only own-schedule list), Mine Projekter (assigned-projects grid
-+ five-tab detail — Overblik/Opgaver/Billeder/Dokumenter/Noter, reusing
-`PhotoGallery`/`NoteList`/`DocumentList` via injected server-action props
+**Phase 3 — built:** the carpenter mobile experience under
+`app/(carpenter)/...`, its own bottom-tab-nav route group: Hjem (today's work
+and time logging, via the retrospective daily-entry model — `saveMyDayEntries`
+in `lib/data/time-entries.ts`, superseding an earlier live clock-in concept),
+Mit Kalender (read-only own-schedule list), Mine Projekter (assigned-projects grid
++ six-tab detail — Overblik/Opgaver/Materialer/Kvalitetssikring/Dokumenter/Noter,
+reusing `PhotoGallery`/`NoteList`/`DocumentList` via injected server-action props
 rather than duplicating them), and Mine Timer (own weekly hours, read-only).
 `/kommer-snart` is gone — carpenters now have a real landing page.
 
-**Not built yet:** nothing scoped — Phase 3 was the last phase in the original
+**Phase 4 — built:** the Project→Etape→Blok tree (`projects.parentProjectId`,
+depth capped at two hops), extra-work cases (`extra_work_cases`), and the
+bonus/time-target engine (`lib/time-balance.ts`, `components/projects/time-target-card.tsx`
+— target/used/potential-bonus/over-target, rendered on both owner and carpenter
+project views) with multi-level hours rollups (`getProjectTimeTargetSplit`,
+`getProjectPhaseSummaries`, `getBlokHoursSummaries`, `getProjectHours` in
+`lib/data/projects.ts` / `lib/data/time-entries.ts`).
+
+**Phase 5 — built:** connecting hours, assignments, calendar and photos more
+tightly:
+- A unified, filterable hours drill-down (`getProjectHoursTree`,
+  `getProjectHoursDetail` in `lib/data/projects.ts`, rendered by
+  `components/projects/hours-tree-view.tsx` on the project Timer tab) plus a
+  cross-project historical comparison page (`/projekter/sammenlign`).
+- Employee assignment management: `createProject` now defaults to assigning
+  every active (non-archived) carpenter to a new top-level project, or
+  inherits the parent's current team for a new Etape/Blok;
+  `project_assignments.removed_at` soft-removes an assignment (preserving
+  history access, blocking new time-logging) without ever being silently
+  resurrected by scheduling; `users.archived_at` excludes a departed carpenter
+  from those defaults. Managed from a `TeamManagementPanel` on each project's
+  Overblik tab; Kalender's shift dialog warns if scheduling a removed carpenter.
+- Kalender's week grid can toggle on a registered-time overlay next to the
+  planned schedule (`getWeekActualTimeEntries`, `lib/calendar-actual-diff.ts`),
+  plus a missing-registrations banner in the sidebar.
+- `project_photos` gained optional `task_id`/`extra_work_case_id` tagging (at
+  most one set, enforced by a DB CHECK constraint) with filtering in
+  `PhotoGallery`.
+
+**Not built yet:** nothing scoped — Phase 5 was the last phase in the current
 plan. Future work (offline support, push notifications, etc.) would need its
 own spec.
 
-Scope and design live in
+Scope and design for Phases 1–3 live in
 `docs/superpowers/specs/2026-08-31-normann-hansen-phase1-design.md` and
-`docs/superpowers/plans/2026-08-31-normann-hansen-phase1.md`.
+`docs/superpowers/plans/2026-08-31-normann-hansen-phase1.md`. The carpenter
+time-registration model (Phase 4's retrospective daily-entry design,
+superseding an earlier live clock-in concept) is documented in
+`docs/superpowers/specs/2026-09-22-carpenter-time-registration-redesign-design.md`.

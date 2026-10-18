@@ -9,8 +9,11 @@ export default async function MedarbejderePage() {
   const session = await requireOwnerSession();
   const weekStart = getMondayOf(new Date());
 
+  // includeArchived: true - an archived carpenter must stay reachable here so
+  // the owner can find them again to un-archive; only the default-assignment
+  // pickers (new project team, Kalender's carpenter list) exclude them.
   const [carpenters, teamStatus, weeklyHoursTarget] = await Promise.all([
-    listCarpenters(session),
+    listCarpenters(session, { includeArchived: true }),
     getTodayTeamStatus(session),
     getWeeklyHoursTarget(session),
   ]);

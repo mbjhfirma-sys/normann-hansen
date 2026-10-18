@@ -4,6 +4,7 @@ import { OwnerShell } from "./owner-shell";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/app/actions", () => ({
@@ -13,7 +14,7 @@ vi.mock("@/app/actions", () => ({
 
 function renderShell() {
   return render(
-    <OwnerShell userName="Micheal" notifications={[]} hasUnreadMessages={false}>
+    <OwnerShell userName="Micheal" notifications={[]} hasUnreadMessages={false} searchProjects={[]} searchCarpenters={[]}>
       <p>Side-indhold</p>
     </OwnerShell>
   );
