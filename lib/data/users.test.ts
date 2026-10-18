@@ -287,6 +287,36 @@ describe("getEmployeeWeekHours", () => {
   });
 });
 
+describe("getEmployeeWeekHours weekend coverage", () => {
+  it("includes a Sunday entry in both its own day bucket and the week's total, instead of silently dropping it", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const weekStart = "2026-09-07"; // a Monday; Sunday is 2026-09-13
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: project.id,
+        type: "work",
+        startedAt: new Date("2026-09-13T07:00:00Z"),
+        endedAt: new Date("2026-09-13T11:00:00Z"),
+      })
+      .returning();
+    cleanupEntries.push(entry.id);
+
+    const result = await getEmployeeWeekHours(ownerSession(owner.id), carpenter.id, weekStart);
+    expect(result.days).toHaveLength(7);
+    expect(result.days[6].label).toBe("Søndag");
+    expect(result.days[6].totalMinutes).toBe(240);
+    expect(result.totalMinutes).toBe(240);
+  });
+});
+
 describe("getMyWeekHours", () => {
   it("returns the caller's own hours regardless of role", async () => {
     const carpenter = await createTestUser({ role: "carpenter" });

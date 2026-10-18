@@ -25,7 +25,7 @@ export default async function EmployeeOverviewPage({ params }: { params: Promise
   const todayIndex = Math.floor(
     (new Date(today + "T00:00:00Z").getTime() - new Date(weekStart + "T00:00:00Z").getTime()) / 86400000
   );
-  const hoursToday = todayIndex >= 0 && todayIndex < 5 ? weekHours.days[todayIndex].totalMinutes : 0;
+  const hoursToday = todayIndex >= 0 && todayIndex < weekHours.days.length ? weekHours.days[todayIndex].totalMinutes : 0;
   const statusKey = status?.status ?? "not_started";
 
   return (

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/data/session";
 import { getMyWeekHours } from "@/lib/data/users";
 import { getWeeklyHoursTarget } from "@/lib/data/settings";
-import { getMondayOf, addWeeks, formatWeekLabel, weekdayDates } from "@/lib/calendar-week";
+import { getMondayOf, addWeeks, formatWeekLabel, fullWeekDates } from "@/lib/calendar-week";
 import { copenhagenDateString } from "@/lib/time";
 import { StatCard } from "@/components/projects/stat-card";
 import { WeekHoursBreakdown } from "@/components/carpenter/week-hours-breakdown";
@@ -21,7 +21,7 @@ export default async function CarpenterHoursPage({ searchParams }: { searchParam
     getWeeklyHoursTarget(session),
   ]);
 
-  const dates = weekdayDates(weekStart);
+  const dates = fullWeekDates(weekStart);
   const daysWithDates = days.map((day, i) => ({ ...day, date: dates[i] }));
   const todayDate = copenhagenDateString(new Date());
 
@@ -64,7 +64,7 @@ export default async function CarpenterHoursPage({ searchParams }: { searchParam
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon="schedule" label="Denne uge" value={formatHours(totalMinutes)} sublabel="timer registreret" />
         <StatCard icon="flag" label="Mål" value={`${targetPct}%`} sublabel={`af ${weeklyHoursTarget} timer/uge`} />
-        <StatCard icon="event_available" label="Dage arbejdet" value={workedDays} sublabel="ud af 5 dage" />
+        <StatCard icon="event_available" label="Dage arbejdet" value={workedDays} sublabel={`ud af ${days.length} dage`} />
         <StatCard icon="trending_up" label="Gennemsnit" value={formatHours(avgMinutes)} sublabel="pr. arbejdsdag" />
       </div>
 

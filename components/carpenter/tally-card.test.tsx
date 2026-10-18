@@ -53,6 +53,16 @@ describe("TallyCard", () => {
     expect(screen.getAllByText("8,0t")).toHaveLength(2);
   });
 
+  it("flags a pre-filled default entry as 'Ikke gemt', since nothing has been saved yet", () => {
+    renderCard({ defaultEntry: { projectId: 1, hours: 8 } });
+    expect(screen.getByText("Ikke gemt")).toBeInTheDocument();
+  });
+
+  it("does not show 'Ikke gemt' when there is nothing pending (zero hours)", () => {
+    renderCard();
+    expect(screen.queryByText("Ikke gemt")).not.toBeInTheDocument();
+  });
+
   it("opens the picker and adds an item at 1t, hiding it from the picker afterwards", () => {
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: /Vælg projekt eller opgave/ }));

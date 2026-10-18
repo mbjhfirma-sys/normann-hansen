@@ -1,13 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { formatRelativeCopenhagen } from "@/lib/time";
-import { decideMaterialRequestAction, markFulfilledAction } from "@/app/(owner)/materialer/actions";
+import {
+  decideMaterialRequestAction,
+  deleteMaterialRequestAction,
+  markFulfilledAction,
+  updateMaterialRequestAction,
+} from "@/app/(owner)/materialer/actions";
 
 type Status = "pending" | "approved" | "rejected" | "fulfilled";
 type Urgency = "normal" | "urgent";
@@ -53,16 +61,29 @@ export function MaterialRequestsTable({
   requests,
   showProjectColumn = true,
   readOnly = false,
+  projectLinkBase = "/projekter",
 }: {
   requests: MaterialRequestRow[];
   showProjectColumn?: boolean;
   readOnly?: boolean;
+  /** Owner pages link a request's project to `/projekter/{id}/...` (the admin route); carpenter
+   * pages must link to `/mine-projekter/{id}/...` instead, or the link 404s/redirects for them. */
+  projectLinkBase?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("pending");
   const [pendingActionId, setPendingActionId] = useState<number | null>(null);
+  const [openMenu, setOpenMenu] = useState<{ request: MaterialRequestRow; top: number; right: number } | null>(null);
+  const [editTarget, setEditTarget] = useState<MaterialRequestRow | null>(null);
+  const [editItem, setEditItem] = useState("");
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editUrgency, setEditUrgency] = useState<Urgency>("normal");
+  const [editNote, setEditNote] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MaterialRequestRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const counts = useMemo(() => {
     const byStatus: Record<Status, number> = { pending: 0, approved: 0, rejected: 0, fulfilled: 0 };
@@ -106,6 +127,50 @@ export function MaterialRequestsTable({
       showToast("Kunne ikke opdatere anmodningen", "error");
     } finally {
       setPendingActionId(null);
+    }
+  }
+
+  function openEdit(request: MaterialRequestRow) {
+    setOpenMenu(null);
+    setEditTarget(request);
+    setEditItem(request.item);
+    setEditQuantity(request.quantity);
+    setEditUrgency(request.urgency);
+    setEditNote(request.note ?? "");
+  }
+
+  async function handleSaveEdit() {
+    if (!editTarget || !editItem.trim() || !editQuantity.trim()) return;
+    setEditSaving(true);
+    try {
+      await updateMaterialRequestAction(editTarget.id, {
+        item: editItem.trim(),
+        quantity: editQuantity.trim(),
+        urgency: editUrgency,
+        note: editNote.trim() || undefined,
+      });
+      setEditTarget(null);
+      router.refresh();
+      showToast("Anmodning opdateret");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Kunne ikke opdatere anmodningen", "error");
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteMaterialRequestAction(deleteTarget.id);
+      setDeleteTarget(null);
+      router.refresh();
+      showToast("Anmodning slettet");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Kunne ikke slette anmodningen", "error");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -185,7 +250,7 @@ export function MaterialRequestsTable({
                       </td>
                       {showProjectColumn && (
                         <td className="p-4">
-                          <Link href={`/projekter/${r.projectId}/materialer`} className="text-primary hover:underline">
+                          <Link href={`${projectLinkBase}/${r.projectId}/materialer`} className="text-primary hover:underline">
                             {r.projectName}
                           </Link>
                         </td>
@@ -209,41 +274,62 @@ export function MaterialRequestsTable({
                       </td>
                       {!readOnly && (
                         <td className="p-4">
-                          {r.status === "pending" && (
-                            <div className="flex gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            {r.status === "pending" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleDecide(r.id, "approved")}
+                                  className="px-3 py-1.5 rounded-lg bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-on-primary-fixed-variant transition-colors disabled:opacity-40"
+                                >
+                                  Godkend
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleDecide(r.id, "rejected")}
+                                  className="px-3 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold hover:bg-surface-container-low transition-colors disabled:opacity-40"
+                                >
+                                  Afvis
+                                </button>
+                              </>
+                            )}
+                            {r.status === "approved" && (
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => handleDecide(r.id, "approved")}
-                                className="px-3 py-1.5 rounded-lg bg-primary text-on-primary font-label-md text-label-md font-semibold hover:bg-on-primary-fixed-variant transition-colors disabled:opacity-40"
+                                onClick={() => handleFulfilled(r.id)}
+                                className="px-3 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold hover:bg-surface-container-low transition-colors disabled:opacity-40 flex items-center gap-1.5"
                               >
-                                Godkend
+                                <span className="material-symbols-outlined text-[16px]">local_shipping</span> Marker leveret
                               </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleDecide(r.id, "rejected")}
-                                className="px-3 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold hover:bg-surface-container-low transition-colors disabled:opacity-40"
-                              >
-                                Afvis
-                              </button>
-                            </div>
-                          )}
-                          {r.status === "approved" && (
+                            )}
+                            {(r.status === "rejected" || r.status === "fulfilled") && (
+                              <span className="font-label-md text-label-md text-on-surface-variant">
+                                {r.decidedAt ? formatRelativeCopenhagen(r.decidedAt) : "–"}
+                              </span>
+                            )}
                             <button
                               type="button"
-                              disabled={busy}
-                              onClick={() => handleFulfilled(r.id)}
-                              className="px-3 py-1.5 rounded-lg border border-outline-variant text-on-surface-variant font-label-md text-label-md font-semibold hover:bg-surface-container-low transition-colors disabled:opacity-40 flex items-center gap-1.5"
+                              aria-label="Flere handlinger"
+                              className="text-outline hover:text-primary transition-colors ml-auto"
+                              onClick={(e) => {
+                                if (openMenu?.request.id === r.id) {
+                                  setOpenMenu(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setOpenMenu({
+                                  request: r,
+                                  top: rect.bottom + 4,
+                                  right: window.innerWidth - rect.right,
+                                });
+                              }}
                             >
-                              <span className="material-symbols-outlined text-[16px]">local_shipping</span> Marker leveret
+                              <span className="material-symbols-outlined text-[20px]">more_vert</span>
                             </button>
-                          )}
-                          {(r.status === "rejected" || r.status === "fulfilled") && (
-                            <span className="font-label-md text-label-md text-on-surface-variant">
-                              {r.decidedAt ? formatRelativeCopenhagen(r.decidedAt) : "–"}
-                            </span>
-                          )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -254,6 +340,86 @@ export function MaterialRequestsTable({
           </table>
         </div>
       </div>
+
+      {openMenu &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setOpenMenu(null)} />
+            <div
+              style={{ top: openMenu.top, right: openMenu.right }}
+              className="fixed z-50 bg-surface-container-lowest border border-outline-variant rounded-lg shadow-md py-1 w-32"
+            >
+              <button
+                type="button"
+                className="w-full text-left px-4 py-2 font-body-md text-body-md text-on-surface hover:bg-surface-container-low"
+                onClick={() => openEdit(openMenu.request)}
+              >
+                Rediger
+              </button>
+              <button
+                type="button"
+                className="w-full text-left px-4 py-2 font-body-md text-body-md text-error hover:bg-surface-container-low"
+                onClick={() => {
+                  setDeleteTarget(openMenu.request);
+                  setOpenMenu(null);
+                }}
+              >
+                Slet
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
+
+      {editTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
+            <h3 className="font-headline-md text-headline-md text-on-surface">Rediger anmodning</h3>
+            <div className="space-y-3">
+              <Input placeholder="Vare" value={editItem} onChange={(e) => setEditItem(e.target.value)} />
+              <Input placeholder="Mængde" value={editQuantity} onChange={(e) => setEditQuantity(e.target.value)} />
+              <select
+                value={editUrgency}
+                onChange={(e) => setEditUrgency(e.target.value as Urgency)}
+                className="w-full bg-surface border border-outline-variant rounded-lg py-2 px-3 font-body-md text-body-md text-on-surface focus:outline-none focus:border-primary transition-all"
+              >
+                <option value="normal">Normal</option>
+                <option value="urgent">Haster</option>
+              </select>
+              <Input placeholder="Note (valgfri)" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditTarget(null)} disabled={editSaving}>
+                Annuller
+              </Button>
+              <Button type="button" onClick={handleSaveEdit} disabled={editSaving || !editItem.trim() || !editQuantity.trim()}>
+                {editSaving ? "Gemmer..." : "Gem"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-surface-container-lowest rounded-xl p-container-padding w-full max-w-md space-y-4">
+            <h3 className="font-headline-md text-headline-md text-on-surface">Slet anmodning?</h3>
+            <p className="font-body-md text-body-md text-on-surface-variant">
+              Dette sletter {deleteTarget.requestedByName}s anmodning om &quot;{deleteTarget.item}&quot; ({deleteTarget.quantity})
+              permanent. Handlingen kan ikke fortrydes.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                Annuller
+              </Button>
+              <Button type="button" variant="danger" onClick={handleDelete} disabled={deleting}>
+                {deleting ? "Sletter..." : "Slet permanent"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

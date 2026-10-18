@@ -105,6 +105,34 @@ export async function listMaterialRequests(session: AppSession, statusFilter?: S
     .orderBy(desc(materialRequests.createdAt));
 }
 
+/** Owner-only correction of a request's own fields (e.g. a mistyped quantity) - does not touch status/decidedBy/decidedAt. */
+export async function updateMaterialRequest(
+  session: AppSession,
+  requestId: number,
+  data: { item?: string; quantity?: string; urgency?: Urgency; note?: string | null }
+) {
+  requireOwner(session);
+  const [request] = await db
+    .update(materialRequests)
+    .set({
+      ...(data.item !== undefined ? { item: data.item } : {}),
+      ...(data.quantity !== undefined ? { quantity: data.quantity } : {}),
+      ...(data.urgency !== undefined ? { urgency: data.urgency } : {}),
+      ...(data.note !== undefined ? { note: data.note } : {}),
+    })
+    .where(eq(materialRequests.id, requestId))
+    .returning();
+  if (!request) throw new Error("Request not found");
+  return request;
+}
+
+export async function deleteMaterialRequest(session: AppSession, requestId: number) {
+  requireOwner(session);
+  const [request] = await db.delete(materialRequests).where(eq(materialRequests.id, requestId)).returning();
+  if (!request) throw new Error("Request not found");
+  return request;
+}
+
 export async function decideMaterialRequest(session: AppSession, requestId: number, decision: "approved" | "rejected") {
   requireOwner(session);
   const [request] = await db

@@ -4,7 +4,7 @@ import { users, timeEntries, projectAssignments, projects } from "@/db/schema";
 import { hashPassword } from "@/lib/password";
 import { normalizeUsername, isValidUsername } from "@/lib/username";
 import { copenhagenDateTimeToUTC, copenhagenDateString } from "@/lib/time";
-import { addWeeks, weekdayDates } from "@/lib/calendar-week";
+import { addWeeks, fullWeekDates } from "@/lib/calendar-week";
 import type { AppSession } from "./session";
 
 function requireOwner(session: AppSession) {
@@ -129,7 +129,13 @@ export async function getCarpenter(session: AppSession, userId: number) {
   return carpenter;
 }
 
-const WEEKDAY_LABELS = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag"];
+// Full Mon-Sun week: a carpenter can log a weekend shift via saveMyDayEntries
+// even though the Kalender grid only plans Mon-Fri, and those hours must
+// still land somewhere in the weekly total rather than being silently
+// dropped (fullWeekDates below used to be weekdayDates, which only covers
+// Mon-Fri and quietly excluded any Sat/Sun entries from both the per-day
+// breakdown and the week's totalMinutes).
+const WEEKDAY_LABELS = ["Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag", "Søndag"];
 
 async function computeWeekHours(userId: number, weekStart: string) {
   // weekStart is a Copenhagen-local calendar date (see lib/calendar-week.ts
@@ -159,7 +165,7 @@ async function computeWeekHours(userId: number, weekStart: string) {
     byDate.set(dateStr, (byDate.get(dateStr) ?? 0) + (row.endedAt.getTime() - row.startedAt.getTime()) / 60000);
   }
 
-  const dates = weekdayDates(weekStart);
+  const dates = fullWeekDates(weekStart);
   const days = WEEKDAY_LABELS.map((label, i) => ({ label, totalMinutes: byDate.get(dates[i]) ?? 0 }));
   const totalMinutes = days.reduce((sum, d) => sum + d.totalMinutes, 0);
   return { days, totalMinutes };

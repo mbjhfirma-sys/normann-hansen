@@ -21,6 +21,24 @@ const photos = [
   },
 ];
 
+describe("PhotoGallery upload control", () => {
+  it("shows a Danish file-picker label and guidance, not the bare native input", () => {
+    render(<PhotoGallery projectId={1} photos={[]} onUpload={vi.fn()} />);
+    expect(screen.getByText("Vælg billede")).toBeInTheDocument();
+    expect(screen.getByText("Ingen fil valgt")).toBeInTheDocument();
+    expect(screen.getByText(/maks\. 25 MB/)).toBeInTheDocument();
+  });
+
+  it("shows the chosen file's name once a file is picked", () => {
+    render(<PhotoGallery projectId={1} photos={[]} onUpload={vi.fn()} />);
+    const input = document.getElementById("photo-upload-1") as HTMLInputElement;
+    const file = new File(["x"], "facade.jpg", { type: "image/jpeg" });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(screen.getByText("facade.jpg")).toBeInTheDocument();
+    expect(screen.queryByText("Ingen fil valgt")).not.toBeInTheDocument();
+  });
+});
+
 describe("PhotoGallery", () => {
   it("shows the empty state when there are no photos", () => {
     render(<PhotoGallery projectId={1} photos={[]} onUpload={vi.fn()} />);

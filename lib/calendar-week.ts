@@ -31,6 +31,18 @@ export function weekdayDates(weekStart: string): string[] {
   return dates;
 }
 
+/** Full Mon-Sun week, unlike weekdayDates' Mon-Fri - for hours/timesheet views, where a
+ * carpenter can log a weekend shift even though the Kalender grid only plans Mon-Fri. */
+export function fullWeekDates(weekStart: string): string[] {
+  const dates: string[] = [];
+  const d = new Date(weekStart + "T00:00:00Z");
+  for (let i = 0; i < 7; i++) {
+    dates.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return dates;
+}
+
 export function weekdayName(dateStr: string): string {
   const d = new Date(dateStr + "T00:00:00Z");
   return new Intl.DateTimeFormat("da-DK", { weekday: "long", timeZone: "UTC" }).format(d);

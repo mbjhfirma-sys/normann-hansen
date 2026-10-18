@@ -177,7 +177,10 @@ export function TallyCard({
     <section className="bg-surface-container-lowest rounded-xl shadow-md p-6 border-l-4 border-outline-variant flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">Timer {dayLabel}</h2>
-        <span className="bg-primary text-on-primary font-label-md text-label-md font-bold rounded-full px-3 py-1">{formatHours(total)}</span>
+        <div className="flex items-center gap-2">
+          {total > 0 && <span className="font-label-md text-label-md text-[#B67300] font-bold">Ikke gemt</span>}
+          <span className="bg-primary text-on-primary font-label-md text-label-md font-bold rounded-full px-3 py-1">{formatHours(total)}</span>
+        </div>
       </div>
 
       {rows.length > 0 && (

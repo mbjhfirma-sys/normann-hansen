@@ -18,6 +18,8 @@ import {
   markMaterialRequestFulfilled,
   getPendingMaterialRequestCount,
   getMaterialRequestStats,
+  updateMaterialRequest,
+  deleteMaterialRequest,
 } from "./materials";
 import type { AppSession } from "./session";
 
@@ -155,6 +157,77 @@ describe("decideMaterialRequest and markMaterialRequestFulfilled", () => {
     const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
 
     await expect(markMaterialRequestFulfilled(sessionFor(owner), request.id)).rejects.toThrow();
+  });
+});
+
+describe("updateMaterialRequest", () => {
+  it("lets the owner correct an employee's request", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+
+    const updated = await updateMaterialRequest(sessionFor(owner), request.id, {
+      item: "Skruer 4x50mm",
+      quantity: "3 bokse",
+      urgency: "urgent",
+      note: "Rettet af ejer",
+    });
+
+    expect(updated.item).toBe("Skruer 4x50mm");
+    expect(updated.quantity).toBe("3 bokse");
+    expect(updated.urgency).toBe("urgent");
+    expect(updated.note).toBe("Rettet af ejer");
+    expect(updated.status).toBe("pending");
+  });
+
+  it("rejects a carpenter session", async () => {
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+
+    await expect(updateMaterialRequest(sessionFor(carpenter), request.id, { item: "Andet" })).rejects.toThrow("Not authorized");
+  });
+
+  it("throws for a request id that doesn't exist", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+    const missingId = request.id + 1_000_000;
+
+    await expect(updateMaterialRequest(sessionFor(owner), missingId, { item: "Andet" })).rejects.toThrow("Request not found");
+  });
+});
+
+describe("deleteMaterialRequest", () => {
+  it("lets the owner permanently delete an employee's request", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+
+    const deleted = await deleteMaterialRequest(sessionFor(owner), request.id);
+    expect(deleted.id).toBe(request.id);
+
+    const remaining = await listProjectMaterialRequests(sessionFor(owner), project.id);
+    expect(remaining.some((r) => r.id === request.id)).toBe(false);
+  });
+
+  it("rejects a carpenter session", async () => {
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+
+    await expect(deleteMaterialRequest(sessionFor(carpenter), request.id)).rejects.toThrow("Not authorized");
+  });
+
+  it("throws for a request id that doesn't exist", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const { carpenter, project } = await assignedCarpenterAndProject();
+    const request = await requestMaterial(sessionFor(carpenter), project.id, { item: "Skruer", quantity: "2 bokse" });
+    const missingId = request.id + 1_000_000;
+
+    await expect(deleteMaterialRequest(sessionFor(owner), missingId)).rejects.toThrow("Request not found");
   });
 });
 

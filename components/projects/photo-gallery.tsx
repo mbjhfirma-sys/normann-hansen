@@ -47,7 +47,9 @@ export function PhotoGallery({
   const [preview, setPreview] = useState<Photo | null>(null);
   const [filterTag, setFilterTag] = useState("");
   const [filterUploaderId, setFilterUploaderId] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
   const { showToast } = useToast();
+  const fileInputId = `photo-upload-${projectId}`;
 
   const contributorCount = new Set(photos.map((p) => p.userName)).size;
   const uploaders = useMemo(() => {
@@ -92,10 +94,33 @@ export function PhotoGallery({
             showToast(err instanceof Error && err.message ? err.message : "Kunne ikke uploade billedet", "error");
             return;
           }
+          setFileName(null);
           showToast("Billede uploadet");
         }}
       >
-        <input type="file" name="file" accept="image/*" required className="font-body-md text-body-md" />
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor={fileInputId}
+              className="shrink-0 cursor-pointer px-3.5 py-2 rounded-lg border border-outline-variant bg-surface font-label-md text-label-md text-on-surface-variant hover:bg-surface-container-low transition-colors"
+            >
+              Vælg billede
+            </label>
+            <input
+              id={fileInputId}
+              type="file"
+              name="file"
+              accept="image/*"
+              required
+              className="sr-only"
+              onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
+            />
+            <span className="font-body-md text-body-md text-on-surface-variant truncate max-w-[160px]">
+              {fileName ?? "Ingen fil valgt"}
+            </span>
+          </div>
+          <p className="font-label-md text-[11px] text-on-surface-variant/70">Billeder (JPG, PNG, HEIC m.fl.), maks. 25 MB.</p>
+        </div>
         <Input name="note" placeholder="Note (valgfri)" className="flex-1 min-w-[160px]" />
         {hasTagOptions && (
           <select

@@ -32,7 +32,7 @@ export default async function CarpenterMaterialsPage() {
 
       <MyMaterialRequestForm projects={myProjects} onRequest={requestMaterialAction} />
 
-      <MaterialRequestsTable requests={requests} readOnly />
+      <MaterialRequestsTable requests={requests} readOnly projectLinkBase="/mine-projekter" />
     </div>
   );
 }
