@@ -8,6 +8,15 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     server: { deps: { inline: [/next-auth/, /@auth\/core/] } },
+    // Tests hit the real remote Neon dev DB over HTTP (see CLAUDE.md) - round-trip
+    // latency is observed to spike well past vitest's 5s/10s defaults under load.
+    // When a test is killed for exceeding the timeout, its own cleanup (afterEach,
+    // or a try/finally inside the test) never runs, which orphans rows in that
+    // real database rather than just failing the test - so these need enough
+    // headroom to let legitimate-but-slow DB round trips finish and clean up
+    // after themselves, not just to make the test "pass".
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
   resolve: {
     alias: {
