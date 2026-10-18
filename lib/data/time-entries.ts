@@ -287,7 +287,19 @@ export async function getProjectHours(session: AppSession, projectId: number, we
     if (!assignment) throw new Error("Not authorized");
   }
 
-  const conditions = [eq(timeEntries.projectId, projectId), eq(timeEntries.type, "work")];
+  // Rolled up across this node's own descendants (bounded two-level tree,
+  // same convention as getProjectTimeTargetSplit) - a Project or Etape's own
+  // direct time entries are typically near-zero in practice, since real work
+  // is almost always logged at the leaf (Blok) level. Scoping this to just
+  // the exact node made the weekly summary look nearly empty even when the
+  // tree below it (via getProjectHoursTree) clearly showed real hours.
+  const children = await db.select({ id: projects.id }).from(projects).where(eq(projects.parentProjectId, projectId));
+  const childIds = children.map((c) => c.id);
+  const grandchildren =
+    childIds.length > 0 ? await db.select({ id: projects.id }).from(projects).where(inArray(projects.parentProjectId, childIds)) : [];
+  const allIds = [projectId, ...childIds, ...grandchildren.map((g) => g.id)];
+
+  const conditions = [inArray(timeEntries.projectId, allIds), eq(timeEntries.type, "work")];
   let windowEnd: Date | undefined;
   if (weekStart) {
     // weekStart is a Copenhagen-local calendar date - resolving the query

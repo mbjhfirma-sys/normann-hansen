@@ -26,6 +26,12 @@ interface Project {
   parentProjectId?: number | null;
 }
 type WorkType = "normal" | "extra";
+interface ExtraWorkCaseOption {
+  id: number;
+  projectId: number;
+  projectName: string;
+  title: string;
+}
 interface TimeEntryRow {
   id: number;
   userId: number;
@@ -41,6 +47,7 @@ interface TimeEntryRow {
   activity: string | null;
   approvalStatus: ApprovalStatus;
   workType: WorkType;
+  extraWorkCaseId: number | null;
   extraWorkCaseTitle: string | null;
 }
 
@@ -70,7 +77,10 @@ function toCsv(rows: TimeEntryRow[]): string {
 }
 
 function downloadCsv(csv: string, filename: string) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  // Excel's "double-click a .csv" path auto-detects encoding from the byte
+  // content, not the Blob's declared charset - without a UTF-8 BOM it
+  // misreads æ/ø/å (e.g. a real carpenter's name, "Bækkeskov") as mojibake.
+  const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -90,6 +100,7 @@ export function TimerReviewTable({
   entries,
   carpenters,
   projects,
+  extraWorkCases = [],
   weekStart,
   activity,
 }: {
@@ -101,6 +112,7 @@ export function TimerReviewTable({
   entries: TimeEntryRow[];
   carpenters: Carpenter[];
   projects: Project[];
+  extraWorkCases?: ExtraWorkCaseOption[];
   weekStart: string;
   activity: TimeEntryActivityItem[];
 }) {
@@ -204,8 +216,8 @@ export function TimerReviewTable({
       setSelectedIds(new Set());
       router.refresh();
       showToast("Registreringer godkendt");
-    } catch {
-      showToast("Kunne ikke godkende registreringerne", "error");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Kunne ikke godkende registreringerne", "error");
     } finally {
       setApproving(false);
     }
@@ -225,8 +237,8 @@ export function TimerReviewTable({
       setDeleteTarget(null);
       router.refresh();
       showToast("Registrering slettet");
-    } catch {
-      showToast("Kunne ikke slette registreringen", "error");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Kunne ikke slette registreringen", "error");
     } finally {
       setDeleting(false);
     }
@@ -475,6 +487,7 @@ export function TimerReviewTable({
                                         startTime: entry.startTime,
                                         endTime: entry.endTime,
                                         activity: entry.activity,
+                                        extraWorkCaseId: entry.extraWorkCaseId,
                                       },
                                     });
                                   }}
@@ -569,6 +582,7 @@ export function TimerReviewTable({
           state={dialogState}
           carpenters={carpenters}
           projects={projects}
+          extraWorkCases={extraWorkCases}
           onClose={() => setDialogState(null)}
           onSaved={() => {
             setDialogState(null);

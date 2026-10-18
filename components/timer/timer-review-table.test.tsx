@@ -10,10 +10,12 @@ vi.mock("next/navigation", () => ({
 
 const approveTimeEntriesAction = vi.fn().mockResolvedValue(undefined);
 const createTimeEntryAction = vi.fn().mockResolvedValue(undefined);
+const updateTimeEntryAction = vi.fn().mockResolvedValue(undefined);
 const deleteTimeEntryAction = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/app/(owner)/timer/actions", () => ({
   approveTimeEntriesAction: (...args: unknown[]) => approveTimeEntriesAction(...args),
   createTimeEntryAction: (...args: unknown[]) => createTimeEntryAction(...args),
+  updateTimeEntryAction: (...args: unknown[]) => updateTimeEntryAction(...args),
   deleteTimeEntryAction: (...args: unknown[]) => deleteTimeEntryAction(...args),
 }));
 
@@ -42,6 +44,7 @@ const defaultProps = {
       activity: "Tømrerarbejde",
       approvalStatus: "pending" as const,
       workType: "normal" as const,
+      extraWorkCaseId: null,
       extraWorkCaseTitle: null,
     },
   ],
@@ -108,6 +111,54 @@ describe("TimerReviewTable", () => {
     expect(createTimeEntryAction).not.toHaveBeenCalled();
   });
 
+  const extraWorkCases = [{ id: 7, projectId: 2, projectName: "Villa Skovvej - Ekstra", title: "Flyt døråbning" }];
+
+  it("creates an entry classified as extra work, swapping the Projekt dropdown for an Ekstraopgave dropdown", async () => {
+    renderTable({ extraWorkCases });
+    fireEvent.click(screen.getByRole("button", { name: "+ Ny registrering" }));
+
+    // "Projekt" also appears as a table column header, so only the dialog's
+    // own label (a second occurrence) should disappear when switching type.
+    expect(screen.getAllByText("Projekt")).toHaveLength(2);
+    fireEvent.change(screen.getByDisplayValue("Normalt arbejde"), { target: { value: "extra" } });
+    expect(screen.getAllByText("Projekt")).toHaveLength(1);
+    fireEvent.change(screen.getByText("Vælg ekstraopgave...").closest("select")!, { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+
+    await waitFor(() => expect(createTimeEntryAction).toHaveBeenCalledWith(expect.objectContaining({ extraWorkCaseId: 7 })));
+  });
+
+  it("blocks saving an extra-work entry with no case chosen, without calling the server action", async () => {
+    renderTable({ extraWorkCases });
+    fireEvent.click(screen.getByRole("button", { name: "+ Ny registrering" }));
+
+    fireEvent.change(screen.getByDisplayValue("Normalt arbejde"), { target: { value: "extra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+
+    expect(await screen.findByText("Vælg en ekstraopgave")).toBeInTheDocument();
+    expect(createTimeEntryAction).not.toHaveBeenCalled();
+  });
+
+  it("pre-selects Ekstraopgave type and the entry's own case when editing an existing extra-work entry", async () => {
+    const entries = [
+      {
+        ...defaultProps.entries[0],
+        id: 3,
+        workType: "extra" as const,
+        extraWorkCaseId: 7,
+        extraWorkCaseTitle: "Flyt døråbning",
+      },
+    ];
+    renderTable({ entries, extraWorkCases });
+    fireEvent.click(within(screen.getByText("Anders Jensen").closest("tr")!).getByText("more_vert"));
+    fireEvent.click(screen.getByText("Rediger"));
+
+    expect(screen.getByDisplayValue("Ekstraopgave")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+    await waitFor(() => expect(updateTimeEntryAction).toHaveBeenCalledWith(3, expect.objectContaining({ extraWorkCaseId: 7 })));
+  });
+
   it("shows the entry's time range in the Tid column", () => {
     renderTable();
     expect(screen.getByText("07:00–15:00")).toBeInTheDocument();
@@ -131,6 +182,7 @@ describe("TimerReviewTable", () => {
         activity: null,
         approvalStatus: "pending" as const,
         workType: "normal" as const,
+        extraWorkCaseId: null,
         extraWorkCaseTitle: null,
       },
     ];
@@ -160,6 +212,7 @@ describe("TimerReviewTable", () => {
         activity: null,
         approvalStatus: "pending" as const,
         workType: "extra" as const,
+        extraWorkCaseId: 1,
         extraWorkCaseTitle: "Flyt døråbning",
       },
     ];
@@ -223,6 +276,7 @@ describe("TimerReviewTable", () => {
         activity: null,
         approvalStatus: "pending" as const,
         workType: "normal" as const,
+        extraWorkCaseId: null,
         extraWorkCaseTitle: null,
       },
     ];

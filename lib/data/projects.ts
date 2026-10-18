@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -578,11 +579,33 @@ export async function getProjectsOverview(session: AppSession, weekStart: string
 }
 
 /** 0 = top-level project, 1 = Etape, 2 = Blok. Bounded to at most two hops. */
+/**
+ * The whole project tree's id/parentProjectId pairs in one round trip -
+ * everything downstream of this (ancestor/descendant walks for
+ * authorization, depth checks) then runs purely in memory instead of one
+ * sequential DB call per hop. Cached per request (React's cache(), not a
+ * persistent cache) so the many lib/data functions that each independently
+ * resolve the tree for the same project within a single page render all
+ * share one fetch rather than repeating it. Small firm, small table - same
+ * "fetch once, walk in memory" justification already used in
+ * lib/data/extra-work.ts's getAllProjectNodes.
+ */
+const getAllProjectTreeNodes = cache(async (): Promise<Map<number, { id: number; parentProjectId: number | null }>> => {
+  const rows = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects);
+  return new Map(rows.map((r) => [r.id, r]));
+});
+
 export async function getProjectDepth(session: AppSession, projectId: number): Promise<0 | 1 | 2> {
   const project = await getProjectDetail(session, projectId);
   if (project.parentProjectId == null) return 0;
-  const parent = await getProjectDetail(session, project.parentProjectId);
-  return parent.parentProjectId == null ? 1 : 2;
+  // Already authorized to see projectId above, and the ancestor-visibility
+  // rule means that extends to its parent too - re-deriving authorization
+  // for the parent via a second getProjectDetail call (itself an expensive,
+  // multi-query tree-walk for a non-owner session) was pure waste for a
+  // value as simple as "does the parent have a parent".
+  const byId = await getAllProjectTreeNodes();
+  const parent = byId.get(project.parentProjectId);
+  return parent?.parentProjectId == null ? 1 : 2;
 }
 
 /**
@@ -595,7 +618,8 @@ export async function getProjectDepth(session: AppSession, projectId: number): P
  * this never needs open-ended recursion.
  */
 async function projectAndRelatedIds(projectId: number): Promise<number[]> {
-  const [project] = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects).where(eq(projects.id, projectId)).limit(1);
+  const byId = await getAllProjectTreeNodes();
+  const project = byId.get(projectId);
   if (!project) return [projectId];
 
   const ids = new Set<number>([projectId]);
@@ -604,17 +628,24 @@ async function projectAndRelatedIds(projectId: number): Promise<number[]> {
   for (let hop = 0; hop < 2 && current.parentProjectId != null; hop++) {
     const parentId = current.parentProjectId;
     ids.add(parentId);
-    const [parent] = await db.select({ id: projects.id, parentProjectId: projects.parentProjectId }).from(projects).where(eq(projects.id, parentId)).limit(1);
+    const parent = byId.get(parentId);
     if (!parent) break;
     current = parent;
   }
 
-  const children = await db.select({ id: projects.id }).from(projects).where(eq(projects.parentProjectId, projectId));
-  const childIds = children.map((c) => c.id);
-  for (const id of childIds) ids.add(id);
+  const childIds: number[] = [];
+  for (const node of byId.values()) {
+    if (node.parentProjectId === projectId) {
+      ids.add(node.id);
+      childIds.push(node.id);
+    }
+  }
   if (childIds.length > 0) {
-    const grandchildren = await db.select({ id: projects.id }).from(projects).where(inArray(projects.parentProjectId, childIds));
-    for (const g of grandchildren) ids.add(g.id);
+    for (const node of byId.values()) {
+      if (node.parentProjectId != null && childIds.includes(node.parentProjectId)) {
+        ids.add(node.id);
+      }
+    }
   }
 
   return [...ids];

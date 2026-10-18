@@ -86,7 +86,17 @@ function TreeRow({ node, filters, depth }: { node: HoursTreeNode; filters: Hours
           ) : (
             <span className="w-[18px] shrink-0" />
           )}
-          <span className="font-body-md text-body-md text-on-surface font-semibold truncate">{node.name}</span>
+          {depth === 0 ? (
+            <span className="font-body-md text-body-md text-on-surface font-semibold truncate">{node.name}</span>
+          ) : (
+            <Link
+              href={`/projekter/${node.id}/timer`}
+              onClick={(e) => e.stopPropagation()}
+              className="font-body-md text-body-md text-on-surface font-semibold truncate hover:text-primary hover:underline"
+            >
+              {node.name}
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <div className="text-right">

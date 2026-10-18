@@ -7,7 +7,7 @@ import { notifyChange } from "@/lib/realtime";
 
 export async function updateTimeEntryAction(
   entryId: number,
-  changes: { date: string; startTime: string; endTime: string; activity?: string }
+  changes: { date: string; startTime: string; endTime: string; activity?: string; extraWorkCaseId?: number | null }
 ) {
   const session = await requireOwnerSession();
   await updateTimeEntry(session, entryId, changes);
@@ -22,6 +22,7 @@ export async function createTimeEntryAction(data: {
   startTime: string;
   endTime: string;
   activity?: string;
+  extraWorkCaseId?: number;
 }) {
   const session = await requireOwnerSession();
   await createTimeEntry(session, data);

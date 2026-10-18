@@ -2,6 +2,7 @@ import { requireOwnerSession } from "@/lib/data/session";
 import { listWeekTimeEntriesForReview, getRecentTimeEntryActivity } from "@/lib/data/time-entries";
 import { listCarpenters } from "@/lib/data/users";
 import { listProjects } from "@/lib/data/projects";
+import { listAllOpenExtraWorkCases } from "@/lib/data/extra-work";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
 import { copenhagenDateString, formatCopenhagenDayLabel, formatCopenhagenTime } from "@/lib/time";
 import { TimerReviewTable } from "@/components/timer/timer-review-table";
@@ -11,11 +12,12 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
   const session = await requireOwnerSession();
   const weekStart = week ?? getMondayOf(new Date());
 
-  const [rawEntries, carpenters, projects, activity] = await Promise.all([
+  const [rawEntries, carpenters, projects, activity, extraWorkCases] = await Promise.all([
     listWeekTimeEntriesForReview(session, weekStart),
     listCarpenters(session),
     listProjects(session),
     getRecentTimeEntryActivity(session),
+    listAllOpenExtraWorkCases(session),
   ]);
 
   // listWeekTimeEntriesForReview only returns closed entries (endedAt is
@@ -38,6 +40,7 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
       activity: entry.activity,
       approvalStatus: entry.approvalStatus,
       workType: entry.extraWorkCaseId != null ? ("extra" as const) : ("normal" as const),
+      extraWorkCaseId: entry.extraWorkCaseId,
       extraWorkCaseTitle: entry.extraWorkCaseTitle,
     };
   });
@@ -54,6 +57,7 @@ export default async function TimerPage({ searchParams }: { searchParams: Promis
         entries={entries}
         carpenters={carpenters}
         projects={projects}
+        extraWorkCases={extraWorkCases}
         weekStart={weekStart}
         activity={activity}
       />

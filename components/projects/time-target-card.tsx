@@ -37,7 +37,19 @@ function formatHours(minutes: number): string {
   return (minutes / 60).toFixed(1).replace(".", ",");
 }
 
-function Stat({ label, value, secondary, flashing }: { label: string; value: string; secondary?: string; flashing: boolean }) {
+function Stat({
+  label,
+  value,
+  secondary,
+  hint,
+  flashing,
+}: {
+  label: string;
+  value: string;
+  secondary?: string;
+  hint?: string;
+  flashing: boolean;
+}) {
   return (
     <div>
       <p className="font-label-md text-[11px] text-on-surface-variant uppercase">{label}</p>
@@ -47,6 +59,7 @@ function Stat({ label, value, secondary, flashing }: { label: string; value: str
         {value}
       </p>
       {secondary && <p className="font-label-md text-label-md text-on-surface-variant">{secondary}</p>}
+      {hint && <p className="font-label-md text-[10px] text-on-surface-variant/70 leading-tight mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -113,6 +126,7 @@ export function TimeTargetCard({
           label="Potentiel bonus"
           value={`${formatHours(balance.potentialBonusMinutes)} timer`}
           secondary={formatKr(bonusAmount)}
+          hint="Tilbage i budget, hvis stoppet nu"
           flashing={productionFlash}
         />
         {extraMinutes > 0 && <Stat label="Ekstraarbejde" value={`${formatHours(extraMinutes)} t`} flashing={extraFlash} />}

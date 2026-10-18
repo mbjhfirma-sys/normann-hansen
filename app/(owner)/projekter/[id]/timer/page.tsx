@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireOwnerSession } from "@/lib/data/session";
 import { getProjectHours } from "@/lib/data/time-entries";
-import { getProjectPhaseSummaries, getProjectHoursTree } from "@/lib/data/projects";
+import { getProjectHoursTree } from "@/lib/data/projects";
 import { listExtraWorkCasesForProject } from "@/lib/data/extra-work";
 import { listCarpenters } from "@/lib/data/users";
 import { getMondayOf, addWeeks, formatWeekLabel } from "@/lib/calendar-week";
@@ -27,14 +27,11 @@ export default async function ProjectHoursPage({
   const session = await requireOwnerSession();
 
   const weekStart = week ?? getMondayOf(new Date());
-  const [{ entries, totalMinutes, categories }, hoursTree, carpenters, extraWorkCases, phases] = await Promise.all([
+  const [{ entries, totalMinutes, categories }, hoursTree, carpenters, extraWorkCases] = await Promise.all([
     getProjectHours(session, projectId, weekStart),
     getProjectHoursTree(session, projectId),
     listCarpenters(session),
     listExtraWorkCasesForProject(session, projectId),
-    // A Blok is a leaf with no children of its own, so this naturally
-    // resolves to [] for one - no need to check depth first.
-    getProjectPhaseSummaries(session, projectId),
   ]);
 
   const sorted = [...entries].sort((a, b) => b.totalMinutes - a.totalMinutes);
@@ -110,27 +107,6 @@ export default async function ProjectHoursPage({
               </div>
             );
           })}
-        </div>
-      )}
-
-      {phases.length > 0 && (
-        <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
-          <h4 className="font-label-md text-label-md text-on-surface-variant uppercase mb-3">Blokke</h4>
-          <p className="font-body-md text-body-md text-on-surface-variant mb-3">
-            Timer registreret på blokke under dette projekt vises på deres egne Timer-faner.
-          </p>
-          <div className="border border-surface-variant rounded-xl overflow-hidden divide-y divide-surface-variant">
-            {phases.map((phase) => (
-              <Link
-                key={phase.id}
-                href={`/projekter/${phase.id}/timer`}
-                className="flex items-center justify-between gap-3 p-3 hover:bg-surface-container transition-colors"
-              >
-                <span className="font-body-md text-body-md text-on-surface">{phase.name}</span>
-                <span className="material-symbols-outlined text-[16px] text-on-surface-variant">chevron_right</span>
-              </Link>
-            ))}
-          </div>
         </div>
       )}
 

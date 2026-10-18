@@ -25,6 +25,7 @@ import {
 } from "@/db/test-helpers";
 import { createScheduleEntry, deleteScheduleEntry } from "./schedule";
 import { createExtraWorkCase, getExtraWorkCaseHours } from "./extra-work";
+import { createProject } from "./projects";
 import { db } from "@/db";
 import { timeEntries, projectAssignments, extraWorkCases } from "@/db/schema";
 import type { AppSession } from "./session";
@@ -385,6 +386,51 @@ describe("saveMyDayEntries → owner-facing reads", () => {
     expect(reviewRow).toBeDefined();
     expect(reviewRow?.userName).toBe("Mads Jensen");
     expect(reviewRow?.extraWorkCaseId).toBeNull();
+  });
+
+  it("rolls a Blok's hours up into its parent Etape's weekly Timer tab, not just the exact node queried", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter", name: "Mads Jensen" });
+    cleanupUsers.push(carpenter.id);
+    const top = await createTestProject({ name: "Søndervænget" });
+    cleanupProjects.push(top.id);
+    const etape = await createProject(ownerSession(owner.id), { name: "Etape 1", parentProjectId: top.id });
+    const blok = await createProject(ownerSession(owner.id), { name: "Blok A", parentProjectId: etape.id });
+    await db.insert(projectAssignments).values({ projectId: blok.id, userId: carpenter.id });
+
+    const [entry] = await db
+      .insert(timeEntries)
+      .values({
+        userId: carpenter.id,
+        projectId: blok.id,
+        type: "work",
+        startedAt: new Date("2026-09-08T07:00:00Z"),
+        endedAt: new Date("2026-09-08T11:00:00Z"), // 240 min, logged on the leaf Blok only
+      })
+      .returning();
+
+    try {
+      // The bug this guards: querying the Etape's own getProjectHours used
+      // to scope strictly to timeEntries.projectId = etape.id, reporting 0
+      // even though 240 real minutes were clearly logged two levels down -
+      // directly contradicting what getProjectHoursTree shows for the same
+      // node on the same page.
+      const etapeHours = await getProjectHours(ownerSession(owner.id), etape.id);
+      expect(etapeHours.entries.find((h) => h.userId === carpenter.id)?.totalMinutes).toBe(240);
+      expect(etapeHours.totalMinutes).toBe(240);
+
+      const topHours = await getProjectHours(ownerSession(owner.id), top.id);
+      expect(topHours.totalMinutes).toBe(240);
+
+      const blokHours = await getProjectHours(ownerSession(owner.id), blok.id);
+      expect(blokHours.totalMinutes).toBe(240);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.id, entry.id));
+      await deleteAllAssignmentsForProject(blok.id);
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
   });
 
   it("hours a carpenter logs against an ekstraopgave show up on that specific case's owner-side hours", async () => {

@@ -13,6 +13,12 @@ interface Project {
   id: number;
   name: string;
 }
+interface ExtraWorkCaseOption {
+  id: number;
+  projectId: number;
+  projectName: string;
+  title: string;
+}
 interface TimeEntryRow {
   id: number;
   userName: string;
@@ -21,6 +27,7 @@ interface TimeEntryRow {
   startTime: string;
   endTime: string;
   activity: string | null;
+  extraWorkCaseId: number | null;
 }
 
 export type TimeEntryDialogState = { mode: "edit"; entry: TimeEntryRow } | { mode: "create"; defaultDate: string };
@@ -29,12 +36,14 @@ export function TimeEntryDialog({
   state,
   carpenters,
   projects,
+  extraWorkCases = [],
   onClose,
   onSaved,
 }: {
   state: TimeEntryDialogState;
   carpenters: Carpenter[];
   projects: Project[];
+  extraWorkCases?: ExtraWorkCaseOption[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -45,6 +54,15 @@ export function TimeEntryDialog({
   const [startTime, setStartTime] = useState(isEdit ? state.entry.startTime : "07:00");
   const [endTime, setEndTime] = useState(isEdit ? state.entry.endTime : "15:00");
   const [activity, setActivity] = useState(isEdit ? (state.entry.activity ?? "") : "");
+  // Extra-work hours must never count as production time toward the bonus
+  // calculation (see lib/time-balance.ts) - this dialog previously had no
+  // way to mark a manually-added/edited entry as extra work at all, so any
+  // catch-up entry the owner typed in by hand always counted as normal
+  // production, regardless of what it actually was.
+  const [workType, setWorkType] = useState<"normal" | "extra">(
+    isEdit && state.entry.extraWorkCaseId != null ? "extra" : "normal"
+  );
+  const [extraWorkCaseId, setExtraWorkCaseId] = useState<number | null>(isEdit ? state.entry.extraWorkCaseId : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,17 +71,35 @@ export function TimeEntryDialog({
       setError("Sluttidspunkt skal være efter starttidspunkt");
       return;
     }
+    if (workType === "extra" && extraWorkCaseId == null) {
+      setError("Vælg en ekstraopgave");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       if (isEdit) {
-        await updateTimeEntryAction(state.entry.id, { date, startTime, endTime, activity: activity || undefined });
+        await updateTimeEntryAction(state.entry.id, {
+          date,
+          startTime,
+          endTime,
+          activity: activity || undefined,
+          extraWorkCaseId: workType === "extra" ? extraWorkCaseId : null,
+        });
       } else {
-        await createTimeEntryAction({ userId, projectId, date, startTime, endTime, activity: activity || undefined });
+        await createTimeEntryAction({
+          userId,
+          projectId,
+          date,
+          startTime,
+          endTime,
+          activity: activity || undefined,
+          extraWorkCaseId: workType === "extra" ? extraWorkCaseId! : undefined,
+        });
       }
       onSaved();
-    } catch {
-      setError("Kunne ikke gemme registreringen");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Kunne ikke gemme registreringen");
       setSaving(false);
     }
   }
@@ -90,36 +126,72 @@ export function TimeEntryDialog({
             </div>
           </div>
         ) : (
-          <>
-            <div>
-              <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Medarbejder</label>
-              <select
-                value={userId}
-                onChange={(e) => setUserId(Number(e.target.value))}
-                className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
-              >
-                {carpenters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Projekt</label>
-              <select
-                value={projectId}
-                onChange={(e) => setProjectId(Number(e.target.value))}
-                className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
-              >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
+          <div>
+            <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Medarbejder</label>
+            <select
+              value={userId}
+              onChange={(e) => setUserId(Number(e.target.value))}
+              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+            >
+              {carpenters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {extraWorkCases.length > 0 && (
+          <div>
+            <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Type</label>
+            <select
+              value={workType}
+              onChange={(e) => setWorkType(e.target.value as "normal" | "extra")}
+              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+            >
+              <option value="normal">Normalt arbejde</option>
+              <option value="extra">Ekstraopgave</option>
+            </select>
+          </div>
+        )}
+
+        {!isEdit && workType === "normal" && (
+          <div>
+            <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Projekt</label>
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(Number(e.target.value))}
+              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {workType === "extra" && (
+          <div>
+            <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Ekstraopgave</label>
+            <select
+              value={extraWorkCaseId ?? ""}
+              onChange={(e) => setExtraWorkCaseId(e.target.value ? Number(e.target.value) : null)}
+              className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 font-body-md text-body-md"
+            >
+              <option value="">Vælg ekstraopgave...</option>
+              {extraWorkCases.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title} ({c.projectName})
+                </option>
+              ))}
+            </select>
+            <p className="font-label-md text-label-md text-on-surface-variant mt-1">
+              Projektet sættes automatisk til ekstraopgavens eget projekt.
+            </p>
+          </div>
         )}
 
         <div>

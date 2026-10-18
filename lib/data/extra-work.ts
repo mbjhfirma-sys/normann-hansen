@@ -119,6 +119,21 @@ export async function listExtraWorkCasesForProject(session: AppSession, projectI
     .where(inArray(extraWorkCases.projectId, treeIds));
 }
 
+/** Every open extra-work case company-wide, for the owner's manual time-entry dialog on the company-wide Timer page - small firm, small list, no need to scope to one project's tree first. */
+export async function listAllOpenExtraWorkCases(session: AppSession) {
+  requireOwner(session);
+  return db
+    .select({
+      id: extraWorkCases.id,
+      projectId: extraWorkCases.projectId,
+      projectName: projects.name,
+      title: extraWorkCases.title,
+    })
+    .from(extraWorkCases)
+    .innerJoin(projects, eq(extraWorkCases.projectId, projects.id))
+    .where(eq(extraWorkCases.status, "open"));
+}
+
 /** Open extra-work cases the calling carpenter may log time against, across every project they're assigned to. */
 export async function listMyOpenExtraWorkCases(session: AppSession) {
   const assignments = await db
