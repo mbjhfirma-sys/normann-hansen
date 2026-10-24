@@ -49,8 +49,10 @@ export function Sidebar({
         }`}
       >
         <div className="px-4 py-6 mb-4 flex items-center justify-between gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="Normann & Hansen" className="h-10 lg:h-14 w-auto min-w-0" />
+          <Link href="/dashboard" onClick={onClose} className="min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="Normann & Hansen" className="h-10 lg:h-14 w-auto min-w-0" />
+          </Link>
           <button
             type="button"
             onClick={onClose}

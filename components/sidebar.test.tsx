@@ -36,6 +36,18 @@ describe("Sidebar", () => {
     expect(screen.getByText("Beskeder").closest("a")!.querySelector('[aria-label="Ulæste beskeder"]')).toBeInTheDocument();
   });
 
+  it("links the logo back to the dashboard", () => {
+    render(<Sidebar />);
+    expect(screen.getByAltText("Normann & Hansen").closest("a")).toHaveAttribute("href", "/dashboard");
+  });
+
+  it("closes the drawer when the logo is clicked", () => {
+    const onClose = vi.fn();
+    render(<Sidebar open={true} onClose={onClose} />);
+    fireEvent.click(screen.getByAltText("Normann & Hansen"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("renders the settings link in the footer", () => {
     render(<Sidebar />);
     expect(screen.getByText("Indstillinger").closest("a")).toHaveAttribute("href", "/indstillinger");
