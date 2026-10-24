@@ -256,9 +256,12 @@ export async function getTodayTeamStatus(session: AppSession) {
       endedAt: timeEntries.endedAt,
       projectId: timeEntries.projectId,
       projectName: projects.name,
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      extraWorkCaseTitle: extraWorkCases.title,
     })
     .from(timeEntries)
     .leftJoin(projects, eq(timeEntries.projectId, projects.id))
+    .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
     .where(and(eq(timeEntries.type, "work"), gte(timeEntries.startedAt, todayStart), lte(timeEntries.startedAt, todayEnd)));
 
   return carpenters.map((carpenter) => {
@@ -267,12 +270,19 @@ export async function getTodayTeamStatus(session: AppSession) {
     const hasLoggedToday = entries.length > 0;
     const status = deriveDailyLogStatus(now, schedule?.startTime ?? null, hasLoggedToday);
     const latest = [...entries].sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
+    // An extra-work entry's projectId is still its real underlying project
+    // (so callers filtering "today's team" by project id, e.g. a project's
+    // own Overblik tab, keep working) - only the human-readable name swaps
+    // to the case title, with isExtraWork so the UI can label it as such
+    // rather than implying ordinary work on that project.
+    const isExtraWork = latest?.extraWorkCaseId != null;
 
     return {
       user: { id: carpenter.id, name: carpenter.name, avatarUrl: carpenter.avatarUrl },
       status,
-      currentProjectName: latest?.projectName ?? schedule?.projectName ?? null,
+      currentProjectName: isExtraWork ? latest!.extraWorkCaseTitle : latest?.projectName ?? schedule?.projectName ?? null,
       currentProjectId: latest?.projectId ?? schedule?.projectId ?? null,
+      isExtraWork,
     };
   });
 }

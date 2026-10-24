@@ -166,7 +166,27 @@ describe("WeekGrid", () => {
     ];
     renderGrid({ actualEntries });
     fireEvent.click(screen.getByText("Vis registreret tid"));
-    expect(screen.getByText(/Ny terrasse · 8,0t/).closest("div")).toHaveClass("border-error/50");
+    expect(screen.getByText(/Ny terrasse · 8,0t/)).toBeInTheDocument();
+    expect(screen.getByText("Registreret").closest("div")).toHaveClass("border-error/50");
+  });
+
+  it("tags a registered entry as 'Ekstra' when it's extra work, so it isn't mistaken for ordinary project work on that project", () => {
+    const actualEntries = [
+      { id: 102, userId: 1, projectId: 10, projectName: "Nyt tag", date: "2026-09-07", startTime: "07:00", endTime: "15:00", minutes: 480, workType: "extra" as const },
+    ];
+    renderGrid({ actualEntries });
+    fireEvent.click(screen.getByText("Vis registreret tid"));
+    expect(screen.getByText(/Nyt tag · 8,0t/)).toBeInTheDocument();
+    expect(screen.getByText("Ekstra")).toBeInTheDocument();
+  });
+
+  it("does not show the 'Ekstra' tag for ordinary production work", () => {
+    const actualEntries = [
+      { id: 103, userId: 1, projectId: 10, projectName: "Nyt tag", date: "2026-09-07", startTime: "07:00", endTime: "15:00", minutes: 480, workType: "production" as const },
+    ];
+    renderGrid({ actualEntries });
+    fireEvent.click(screen.getByText("Vis registreret tid"));
+    expect(screen.queryByText("Ekstra")).not.toBeInTheDocument();
   });
 
   it("renders the missing-registrations banner when there are entries", () => {

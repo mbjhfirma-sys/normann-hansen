@@ -592,6 +592,40 @@ describe("getTodayTeamStatus", () => {
     expect(row?.status).toBe("not_started");
     expect(row?.currentProjectName).toBeNull();
   });
+
+  it("flags today's latest entry as extra work and shows the case title, not the underlying project name", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const workCase = await createExtraWorkCase(ownerSession(owner.id), { projectId: project.id, title: "Opretning af tagflade" });
+
+    try {
+      const startedAt = new Date();
+      startedAt.setHours(startedAt.getHours() - 2);
+      await db.insert(timeEntries).values({
+        userId: carpenter.id,
+        projectId: project.id,
+        extraWorkCaseId: workCase.id,
+        type: "work",
+        startedAt,
+        endedAt: new Date(),
+        bonusEligible: false,
+      });
+
+      const teamStatus = await getTodayTeamStatus(ownerSession(owner.id));
+      const row = teamStatus.find((s) => s.user.id === carpenter.id);
+      expect(row?.isExtraWork).toBe(true);
+      expect(row?.currentProjectName).toBe("Opretning af tagflade");
+      // Still the real underlying project id, so a project's own "today's team" filter keeps working.
+      expect(row?.currentProjectId).toBe(project.id);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.userId, carpenter.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, workCase.id));
+    }
+  });
 });
 
 describe("getTodayTotalMinutes", () => {

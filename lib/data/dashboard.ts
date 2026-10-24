@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { timeEntries, projectPhotos, projectNotes, projects, tasks, users } from "@/db/schema";
+import { timeEntries, projectPhotos, projectNotes, projects, tasks, users, extraWorkCases } from "@/db/schema";
 import { formatCopenhagenTime, formatCopenhagenDayLabel } from "@/lib/time";
 import type { AppSession } from "./session";
 
@@ -19,22 +19,24 @@ export type ActivityItem = {
 
 /**
  * Merges the three real, timestamped events this app already records
- * (clock-ins, photo uploads, note additions) into one recency-ordered feed.
- * Task completion isn't included: `tasks` has no timestamp column.
+ * (logged hours, photo uploads, note additions) into one recency-ordered
+ * feed. Task completion isn't included: `tasks` has no timestamp column.
  */
 export async function getRecentActivity(session: AppSession, limit = 6): Promise<ActivityItem[]> {
   requireOwner(session);
 
-  const [clockIns, photos, notes] = await Promise.all([
+  const [loggedHours, photos, notes] = await Promise.all([
     db
       .select({
         userName: users.name,
         projectName: projects.name,
+        extraWorkCaseTitle: extraWorkCases.title,
         at: timeEntries.startedAt,
       })
       .from(timeEntries)
       .innerJoin(users, eq(timeEntries.userId, users.id))
       .innerJoin(projects, eq(timeEntries.projectId, projects.id))
+      .leftJoin(extraWorkCases, eq(timeEntries.extraWorkCaseId, extraWorkCases.id))
       .where(eq(timeEntries.type, "work"))
       .orderBy(desc(timeEntries.startedAt))
       .limit(limit),
@@ -63,7 +65,13 @@ export async function getRecentActivity(session: AppSession, limit = 6): Promise
   ]);
 
   const merged = [
-    ...clockIns.map((e) => ({ ...e, message: `${e.userName} tjekkede ind på ${e.projectName}` })),
+    ...loggedHours.map((e) => ({
+      ...e,
+      message:
+        e.extraWorkCaseTitle != null
+          ? `${e.userName} loggede ekstra arbejde: ${e.extraWorkCaseTitle} (${e.projectName})`
+          : `${e.userName} loggede timer på ${e.projectName}`,
+    })),
     ...photos.map((e) => ({ ...e, message: `${e.userName} tilføjede et billede til ${e.projectName}` })),
     ...notes.map((e) => ({ ...e, message: `${e.userName} tilføjede en note til ${e.projectName}` })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime());

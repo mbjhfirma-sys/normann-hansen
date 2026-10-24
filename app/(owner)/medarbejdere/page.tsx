@@ -29,6 +29,7 @@ export default async function MedarbejderePage() {
         hiredYear: new Date(carpenter.createdAt).getFullYear(),
         status: status?.status ?? ("not_started" as const),
         currentProjectName: status?.currentProjectName ?? null,
+        isExtraWork: status?.isExtraWork ?? false,
         totalMinutes,
         workedDays: days.map((d) => d.totalMinutes > 0),
       };

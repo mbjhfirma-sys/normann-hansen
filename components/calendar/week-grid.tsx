@@ -335,9 +335,16 @@ export function WeekGrid({
                               >
                                 <p className="font-label-md text-[10px] text-on-surface-variant uppercase mb-0.5">Registreret</p>
                                 {dayActual.map((a) => (
-                                  <p key={a.id} className="font-label-md text-label-md text-on-surface truncate">
-                                    {projectNameById.get(a.projectId) ?? a.projectName} · {(a.minutes / 60).toFixed(1).replace(".", ",")}t
-                                  </p>
+                                  <div key={a.id} className="flex items-center gap-1 py-0.5">
+                                    <p className="font-label-md text-label-md text-on-surface truncate">
+                                      {projectNameById.get(a.projectId) ?? a.projectName} · {(a.minutes / 60).toFixed(1).replace(".", ",")}t
+                                    </p>
+                                    {a.workType === "extra" && (
+                                      <span className="shrink-0 px-1 py-0.5 rounded text-[9px] font-bold bg-tertiary-container text-on-tertiary-container">
+                                        Ekstra
+                                      </span>
+                                    )}
+                                  </div>
                                 ))}
                               </div>
                             );

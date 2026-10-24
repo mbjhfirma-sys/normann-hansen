@@ -36,7 +36,7 @@ export default async function EmployeeOverviewPage({ params }: { params: Promise
           <p className="font-body-lg text-body-lg text-on-surface flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full inline-block ${TEAM_MEMBER_STATUS_DOT_CLASSES[statusKey]}`} />
             {TEAM_MEMBER_STATUS_LABELS[statusKey]}
-            {status?.currentProjectName ? ` · ${status.currentProjectName}` : ""}
+            {status?.currentProjectName ? ` · ${status.isExtraWork ? "Ekstraarbejde: " : ""}${status.currentProjectName}` : ""}
           </p>
         </div>
         <div className="bg-surface-container-lowest rounded-xl border border-surface-variant p-6">

@@ -10,6 +10,7 @@ function makeEmployee(overrides: Partial<Employee> = {}): Employee {
     hiredYear: 2021,
     status: "logged",
     currentProjectName: "Nyt tag",
+    isExtraWork: false,
     totalMinutes: 1920,
     workedDays: [true, true, true, true, false],
     ...overrides,
@@ -28,6 +29,18 @@ describe("EmployeeCard", () => {
   it("shows 'Ikke tildelt i dag' when there is no current project", () => {
     render(<EmployeeCard employee={makeEmployee({ currentProjectName: null })} weeklyHoursTarget={40} />);
     expect(screen.getByText("Ikke tildelt i dag")).toBeInTheDocument();
+  });
+
+  it("labels an extra-work entry as 'Ekstraarbejde', not 'På {project}', so it isn't mistaken for ordinary project work", () => {
+    render(
+      <EmployeeCard
+        employee={makeEmployee({ currentProjectName: "Opretning af tagflade", isExtraWork: true })}
+        weeklyHoursTarget={40}
+      />
+    );
+    expect(screen.getByText(/Ekstraarbejde:/)).toBeInTheDocument();
+    expect(screen.getByText("Opretning af tagflade")).toBeInTheDocument();
+    expect(screen.queryByText(/^På /)).not.toBeInTheDocument();
   });
 
   it("flags a warning when weekly hours exceed the configured target", () => {

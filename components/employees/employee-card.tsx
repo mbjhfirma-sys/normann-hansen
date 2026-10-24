@@ -11,6 +11,7 @@ export interface Employee {
   hiredYear: number;
   status: DailyLogStatus;
   currentProjectName: string | null;
+  isExtraWork: boolean;
   totalMinutes: number;
   workedDays: boolean[];
 }
@@ -41,9 +42,15 @@ export function EmployeeCard({ employee, weeklyHoursTarget }: { employee: Employ
 
         <p className="font-body-md text-[12px] text-on-surface-variant">
           {employee.currentProjectName ? (
-            <>
-              På <span className="font-semibold text-on-surface">{employee.currentProjectName}</span> i dag
-            </>
+            employee.isExtraWork ? (
+              <>
+                Ekstraarbejde: <span className="font-semibold text-on-surface">{employee.currentProjectName}</span> i dag
+              </>
+            ) : (
+              <>
+                På <span className="font-semibold text-on-surface">{employee.currentProjectName}</span> i dag
+              </>
+            )
           ) : (
             "Ikke tildelt i dag"
           )}
