@@ -238,3 +238,28 @@ export async function getExtraWorkCaseHours(session: AppSession, caseId: number)
   const totalMinutes = entries.reduce((sum, e) => sum + e.totalMinutes, 0);
   return { entries, totalMinutes };
 }
+
+/** Total time logged per case, for a whole list at once (e.g. the Ekstraopgaver
+ * panel) - one grouped query instead of one getExtraWorkCaseHours call per case. */
+export async function getExtraWorkCaseHoursTotals(session: AppSession, caseIds: number[]): Promise<Map<number, number>> {
+  requireOwner(session);
+  if (caseIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({
+      extraWorkCaseId: timeEntries.extraWorkCaseId,
+      startedAt: timeEntries.startedAt,
+      endedAt: timeEntries.endedAt,
+    })
+    .from(timeEntries)
+    .where(and(inArray(timeEntries.extraWorkCaseId, caseIds), eq(timeEntries.type, "work")));
+
+  const now = new Date();
+  const totals = new Map<number, number>();
+  for (const row of rows) {
+    const caseId = row.extraWorkCaseId!;
+    const minutes = ((row.endedAt ?? now).getTime() - row.startedAt.getTime()) / 60000;
+    totals.set(caseId, (totals.get(caseId) ?? 0) + minutes);
+  }
+  return totals;
+}

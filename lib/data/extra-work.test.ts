@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { db } from "@/db";
-import { projectAssignments, extraWorkCases } from "@/db/schema";
+import { projectAssignments, extraWorkCases, timeEntries } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createTestUser, createTestProject, deleteTestUser, deleteTestProject } from "@/db/test-helpers";
 import { createProject } from "./projects";
@@ -10,6 +10,7 @@ import {
   listMyOpenExtraWorkCases,
   updateExtraWorkCaseStatus,
   canLogExtraWork,
+  getExtraWorkCaseHoursTotals,
 } from "./extra-work";
 import type { AppSession } from "./session";
 
@@ -141,5 +142,65 @@ describe("updateExtraWorkCaseStatus", () => {
     } finally {
       await db.delete(extraWorkCases).where(eq(extraWorkCases.id, created.id));
     }
+  });
+});
+
+describe("getExtraWorkCaseHoursTotals", () => {
+  it("sums logged minutes per case across multiple entries and carpenters, and returns 0/absent for one with none", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenterA = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterA.id);
+    const carpenterB = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenterB.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+
+    const caseWithHours = await createExtraWorkCase(sessionFor(owner), { projectId: project.id, title: "Opretning af tagflade" });
+    const caseWithoutHours = await createExtraWorkCase(sessionFor(owner), { projectId: project.id, title: "Flyt døråbning" });
+
+    try {
+      await db.insert(timeEntries).values([
+        {
+          userId: carpenterA.id,
+          projectId: project.id,
+          extraWorkCaseId: caseWithHours.id,
+          type: "work",
+          startedAt: new Date("2026-10-20T07:00:00Z"),
+          endedAt: new Date("2026-10-20T10:00:00Z"),
+          bonusEligible: false,
+        },
+        {
+          userId: carpenterB.id,
+          projectId: project.id,
+          extraWorkCaseId: caseWithHours.id,
+          type: "work",
+          startedAt: new Date("2026-10-21T07:00:00Z"),
+          endedAt: new Date("2026-10-21T08:30:00Z"),
+          bonusEligible: false,
+        },
+      ]);
+
+      const totals = await getExtraWorkCaseHoursTotals(sessionFor(owner), [caseWithHours.id, caseWithoutHours.id]);
+      expect(totals.get(caseWithHours.id)).toBe(270);
+      expect(totals.get(caseWithoutHours.id)).toBeUndefined();
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.extraWorkCaseId, caseWithHours.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, caseWithHours.id));
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, caseWithoutHours.id));
+    }
+  });
+
+  it("returns an empty map for an empty id list without querying", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const totals = await getExtraWorkCaseHoursTotals(sessionFor(owner), []);
+    expect(totals.size).toBe(0);
+  });
+
+  it("rejects a carpenter session", async () => {
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    await expect(getExtraWorkCaseHoursTotals(sessionFor(carpenter), [1])).rejects.toThrow("Not authorized");
   });
 });
