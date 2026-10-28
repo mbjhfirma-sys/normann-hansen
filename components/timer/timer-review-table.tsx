@@ -431,14 +431,16 @@ export function TimerReviewTable({
                           <div className="flex items-center gap-2">
                             <span>{entry.projectName}</span>
                             {entry.workType === "extra" && (
-                              <span
-                                className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-tertiary-container text-on-tertiary-container whitespace-nowrap"
-                                title={entry.extraWorkCaseTitle ?? undefined}
-                              >
+                              <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-tertiary-container text-on-tertiary-container whitespace-nowrap">
                                 Ekstra
                               </span>
                             )}
                           </div>
+                          {entry.workType === "extra" && entry.extraWorkCaseTitle && (
+                            <p className="font-label-md text-label-md text-on-surface-variant truncate max-w-[220px]">
+                              {entry.extraWorkCaseTitle}
+                            </p>
+                          )}
                         </td>
                         <td className="p-4 text-on-surface-variant">
                           {entry.startTime}–{entry.endTime}

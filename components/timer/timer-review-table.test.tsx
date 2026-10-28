@@ -218,6 +218,9 @@ describe("TimerReviewTable", () => {
     ];
     renderTable({ entries });
     expect(screen.getAllByText("Ekstra")).toHaveLength(1);
+    // The case title is shown directly under the project name, not just on hover -
+    // otherwise the owner has no way to tell which extra-work case an "Ekstra" entry is.
+    expect(screen.getByText("Flyt døråbning")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/Ekstraopgaver \(1\)/));
     const rows = screen.getAllByRole("row").slice(1); // drop the header row
