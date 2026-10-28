@@ -33,7 +33,7 @@ export default async function DashboardPage() {
     getTodayTotalMinutes(session),
     getMissingRegistrations(session),
     getNotifications(session),
-    getRecentActivity(session),
+    getRecentActivity(session, 11),
     getActiveProjectsWithProgress(session),
     getVordingborgForecast(),
     listMaterialRequests(session, "approved"),
