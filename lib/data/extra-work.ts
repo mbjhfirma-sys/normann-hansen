@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { extraWorkCases, projects, projectAssignments, timeEntries, users } from "@/db/schema";
+import { extraWorkCases, extraWorkCaseTags, projects, projectAssignments, timeEntries, users } from "@/db/schema";
 import { getProjectDetail } from "./projects";
 import type { AppSession } from "./session";
 
@@ -77,9 +77,22 @@ export async function getExtraWorkCaseById(caseId: number) {
   return row ?? null;
 }
 
+/** Secondary tag ids: distinct, and never the primary (that would be redundant). Order preserved. */
+function dedupeTagProjectIds(primaryProjectId: number, tagProjectIds: number[] | undefined): number[] {
+  if (!tagProjectIds || tagProjectIds.length === 0) return [];
+  const seen = new Set<number>();
+  const result: number[] = [];
+  for (const id of tagProjectIds) {
+    if (id === primaryProjectId || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+  }
+  return result;
+}
+
 export async function createExtraWorkCase(
   session: AppSession,
-  data: { projectId: number; title: string; description?: string }
+  data: { projectId: number; title: string; description?: string; tagProjectIds?: number[] }
 ) {
   requireOwner(session);
   if (!data.title.trim()) throw new Error("Titel er påkrævet");
@@ -96,6 +109,12 @@ export async function createExtraWorkCase(
       createdBy: session.user.id,
     })
     .returning();
+
+  const tagIds = dedupeTagProjectIds(data.projectId, data.tagProjectIds);
+  if (tagIds.length > 0) {
+    await db.insert(extraWorkCaseTags).values(tagIds.map((projectId) => ({ extraWorkCaseId: created.id, projectId })));
+  }
+
   return created;
 }
 
@@ -104,19 +123,44 @@ export async function listExtraWorkCasesForProject(session: AppSession, projectI
   await getProjectDetail(session, projectId);
   const byId = await getAllProjectNodes();
   const treeIds = treeIdsOf(rootOf(projectId, byId), byId);
-  return db
-    .select({
-      id: extraWorkCases.id,
-      projectId: extraWorkCases.projectId,
-      projectName: projects.name,
-      title: extraWorkCases.title,
-      description: extraWorkCases.description,
-      status: extraWorkCases.status,
-      createdAt: extraWorkCases.createdAt,
-    })
+
+  const caseRowShape = {
+    id: extraWorkCases.id,
+    projectId: extraWorkCases.projectId,
+    projectName: projects.name,
+    title: extraWorkCases.title,
+    description: extraWorkCases.description,
+    status: extraWorkCases.status,
+    createdAt: extraWorkCases.createdAt,
+  };
+
+  const byPrimary = await db
+    .select(caseRowShape)
     .from(extraWorkCases)
     .innerJoin(projects, eq(extraWorkCases.projectId, projects.id))
     .where(inArray(extraWorkCases.projectId, treeIds));
+
+  // A case also tagged (not primary) to a node in this tree - e.g. one that
+  // genuinely spans two Bloks - shows up here too, without appearing twice:
+  // primaryIds excludes it from this second lookup whenever it already
+  // matched by its primary projectId above.
+  const primaryIds = new Set(byPrimary.map((c) => c.id));
+  const tagMatches = await db
+    .select({ extraWorkCaseId: extraWorkCaseTags.extraWorkCaseId })
+    .from(extraWorkCaseTags)
+    .where(inArray(extraWorkCaseTags.projectId, treeIds));
+  const taggedOnlyIds = [...new Set(tagMatches.map((t) => t.extraWorkCaseId))].filter((id) => !primaryIds.has(id));
+
+  const byTag =
+    taggedOnlyIds.length > 0
+      ? await db
+          .select(caseRowShape)
+          .from(extraWorkCases)
+          .innerJoin(projects, eq(extraWorkCases.projectId, projects.id))
+          .where(inArray(extraWorkCases.id, taggedOnlyIds))
+      : [];
+
+  return [...byPrimary, ...byTag];
 }
 
 /** Every open extra-work case company-wide, for the owner's manual time-entry dialog on the company-wide Timer page - small firm, small list, no need to scope to one project's tree first. */
@@ -182,6 +226,54 @@ export async function updateExtraWorkCase(
     .returning();
   if (!updated) throw new Error("Ekstraopgave findes ikke");
   return updated;
+}
+
+/**
+ * Moves a case's primary project node (fixing a mis-attached case, e.g. one
+ * created on the wrong Blok/Etape) and replaces its secondary tag set in one
+ * atomic step. The case's own time entries are cascaded to the new primary
+ * project too, so "a time entry's projectId always mirrors its case's"
+ * (see timeEntries.projectId above) keeps holding, and the bonus/time-target
+ * engine immediately reads the moved hours at the new location, never both.
+ *
+ * Runs as one db.batch call, not db.transaction: this codebase's
+ * drizzle-orm/neon-http driver has no transaction support (it throws "No
+ * transactions support in neon-http driver") - db.batch is the HTTP driver's
+ * actual atomic mechanism (a single all-or-nothing request to Neon), so a
+ * failure here leaves the case entirely unmoved rather than half-moved.
+ */
+export async function updateExtraWorkCaseLocation(
+  session: AppSession,
+  caseId: number,
+  newProjectId: number,
+  tagProjectIds: number[]
+) {
+  requireOwner(session);
+
+  const existing = await getExtraWorkCaseById(caseId);
+  if (!existing) throw new Error("Ekstraopgave findes ikke");
+
+  const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, newProjectId)).limit(1);
+  if (!project) throw new Error("Projekt findes ikke");
+
+  const tagIds = dedupeTagProjectIds(newProjectId, tagProjectIds);
+
+  if (tagIds.length > 0) {
+    const [updatedRows] = await db.batch([
+      db.update(extraWorkCases).set({ projectId: newProjectId }).where(eq(extraWorkCases.id, caseId)).returning(),
+      db.update(timeEntries).set({ projectId: newProjectId }).where(eq(timeEntries.extraWorkCaseId, caseId)),
+      db.delete(extraWorkCaseTags).where(eq(extraWorkCaseTags.extraWorkCaseId, caseId)),
+      db.insert(extraWorkCaseTags).values(tagIds.map((projectId) => ({ extraWorkCaseId: caseId, projectId }))),
+    ]);
+    return updatedRows[0];
+  }
+
+  const [updatedRows] = await db.batch([
+    db.update(extraWorkCases).set({ projectId: newProjectId }).where(eq(extraWorkCases.id, caseId)).returning(),
+    db.update(timeEntries).set({ projectId: newProjectId }).where(eq(timeEntries.extraWorkCaseId, caseId)),
+    db.delete(extraWorkCaseTags).where(eq(extraWorkCaseTags.extraWorkCaseId, caseId)),
+  ]);
+  return updatedRows[0];
 }
 
 /**
