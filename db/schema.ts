@@ -9,6 +9,7 @@ import {
   real,
   boolean,
   pgEnum,
+  unique,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
@@ -128,6 +129,30 @@ export const extraWorkCases = pgTable("extra_work_cases", {
   createdBy: integer("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/**
+ * Secondary project-tree nodes a case is also relevant to, beyond its own
+ * primary extraWorkCases.projectId - for work that genuinely spans more than
+ * one Blok (e.g. "BLOK 2 & 3, Opretning af tagfod"). Purely a visibility
+ * tag: it makes the case show up (with its real logged hours) in every
+ * tagged node's Ekstraopgaver panel too. It never feeds the bonus/time-target
+ * engine - that still reads only timeEntries.projectId, which still mirrors
+ * the case's one primary projectId exactly as before, so a case tagged to
+ * several Bloks can never double-count its hours in any Mål/Brugt/bonus figure.
+ */
+export const extraWorkCaseTags = pgTable(
+  "extra_work_case_tags",
+  {
+    id: serial("id").primaryKey(),
+    extraWorkCaseId: integer("extra_work_case_id")
+      .notNull()
+      .references(() => extraWorkCases.id, { onDelete: "cascade" }),
+    projectId: integer("project_id").notNull().references(() => projects.id),
+  },
+  (t) => ({
+    uniq: unique().on(t.extraWorkCaseId, t.projectId),
+  })
+);
 
 export const timeEntries = pgTable("time_entries", {
   id: serial("id").primaryKey(),
