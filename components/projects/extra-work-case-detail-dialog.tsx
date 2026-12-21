@@ -13,6 +13,7 @@ import {
   updateExtraWorkCaseLocationAction,
   deleteExtraWorkCaseAction,
   getExtraWorkCaseHoursAction,
+  getExtraWorkLocationOptionsAction,
   type ExtraWorkCaseHoursResult,
 } from "@/app/(owner)/projekter/actions";
 
@@ -24,12 +25,10 @@ function formatMinutes(minutes: number): string {
 export function ExtraWorkCaseDetailDialog({
   caseRow,
   projectId,
-  locationOptions,
   onClose,
 }: {
   caseRow: ExtraWorkCaseRow;
   projectId: number;
-  locationOptions: ExtraWorkLocationOptions;
   onClose: () => void;
 }) {
   const { showToast } = useToast();
@@ -43,6 +42,8 @@ export function ExtraWorkCaseDetailDialog({
   const [error, setError] = useState<string | null>(null);
   const [hours, setHours] = useState<ExtraWorkCaseHoursResult | null>(null);
   const [hoursLoading, setHoursLoading] = useState(true);
+  const [locationOptions, setLocationOptions] = useState<ExtraWorkLocationOptions | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +58,22 @@ export function ExtraWorkCaseDetailDialog({
       cancelled = true;
     };
   }, [caseRow.id]);
+
+  // Scoped to the case's OWN current project, not the page it happens to be
+  // viewed from - see getExtraWorkLocationOptionsAction's comment.
+  useEffect(() => {
+    let cancelled = false;
+    setLocationOptions(null);
+    setLocationError(null);
+    getExtraWorkLocationOptionsAction(caseRow.projectId).then((result) => {
+      if (cancelled) return;
+      if ("error" in result) setLocationError(result.error);
+      else setLocationOptions(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [caseRow.projectId]);
 
   async function handleSave(formData: FormData) {
     setSaving(true);
@@ -121,18 +138,26 @@ export function ExtraWorkCaseDetailDialog({
 
         <form action={handleMove} className="space-y-4 border-t border-surface-variant pt-4">
           <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">Placering</h4>
-          <ExtraWorkLocationPicker
-            options={locationOptions}
-            primaryFieldName="newProjectId"
-            defaultPrimaryProjectId={caseRow.projectId}
-            defaultTagProjectIds={caseRow.tagProjectIds}
-          />
-          {moveError && <p className="font-body-md text-body-md text-error">{moveError}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="submit" variant="secondary" disabled={moving}>
-              {moving ? "Flytter..." : "Flyt"}
-            </Button>
-          </div>
+          {locationError ? (
+            <p className="font-body-md text-body-md text-error">{locationError}</p>
+          ) : !locationOptions ? (
+            <p className="font-body-md text-body-md text-on-surface-variant">Indlæser placering...</p>
+          ) : (
+            <>
+              <ExtraWorkLocationPicker
+                options={locationOptions}
+                primaryFieldName="newProjectId"
+                defaultPrimaryProjectId={caseRow.projectId}
+                defaultTagProjectIds={caseRow.tagProjectIds}
+              />
+              {moveError && <p className="font-body-md text-body-md text-error">{moveError}</p>}
+              <div className="flex justify-end gap-2">
+                <Button type="submit" variant="secondary" disabled={moving}>
+                  {moving ? "Flytter..." : "Flyt"}
+                </Button>
+              </div>
+            </>
+          )}
         </form>
 
         <div className="border-t border-surface-variant pt-4">

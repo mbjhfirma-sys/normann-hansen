@@ -79,6 +79,22 @@ describe("createExtraWorkCase tagging", () => {
       await deleteTestProject(blokB.id);
     }
   });
+
+  it("leaves no orphaned case row if a tag references a project that doesn't exist (case insert and tag insert are atomic)", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const project = await createTestProject();
+    cleanupProjects.push(project.id);
+    const title = "Should not be left behind";
+    const nonExistentProjectId = 999_999_999;
+
+    await expect(
+      createExtraWorkCase(sessionFor(owner), { projectId: project.id, title, tagProjectIds: [nonExistentProjectId] })
+    ).rejects.toThrow();
+
+    const orphaned = await db.select().from(extraWorkCases).where(eq(extraWorkCases.title, title));
+    expect(orphaned).toHaveLength(0);
+  });
 });
 
 describe("listExtraWorkCasesForProject", () => {

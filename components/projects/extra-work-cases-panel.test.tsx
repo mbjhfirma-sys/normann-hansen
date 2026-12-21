@@ -13,6 +13,7 @@ vi.mock("@/app/(owner)/projekter/actions", () => ({
   updateExtraWorkCaseLocationAction: vi.fn(),
   deleteExtraWorkCaseAction: vi.fn(),
   getExtraWorkCaseHoursAction: vi.fn().mockResolvedValue({ entries: [], totalMinutes: 0 }),
+  getExtraWorkLocationOptionsAction: vi.fn(),
 }));
 
 function makeCase(overrides: Partial<ExtraWorkCaseRow> = {}): ExtraWorkCaseRow {
@@ -85,22 +86,35 @@ describe("ExtraWorkCasesPanel location picker", () => {
     expect(screen.getByRole("option", { name: "BLOK 2" })).toBeInTheDocument();
   });
 
-  it("the detail dialog's move form defaults to the case's own project and current tags, and calls the location action on submit", async () => {
-    const { updateExtraWorkCaseLocationAction } = await import("@/app/(owner)/projekter/actions");
+  it("the detail dialog fetches location options scoped to the case's OWN project, not the viewing page's, defaults to its current tags, and calls the location action on submit", async () => {
+    const { updateExtraWorkCaseLocationAction, getExtraWorkLocationOptionsAction } = await import(
+      "@/app/(owner)/projekter/actions"
+    );
     vi.mocked(updateExtraWorkCaseLocationAction).mockResolvedValue({});
+    // The case's primary (11) lives in a different tree than the page (10) -
+    // only the per-case fetch, scoped to 11, can return its real options.
+    vi.mocked(getExtraWorkLocationOptionsAction).mockResolvedValue({
+      topId: 11,
+      topName: "Etape 2",
+      bloks: [
+        { id: 13, name: "BLOK 3" },
+        { id: 14, name: "BLOK 4" },
+      ],
+    });
 
     render(
       <ExtraWorkCasesPanel
         projectId={10}
-        cases={[makeCase({ id: 7, projectId: 11, tagProjectIds: [12] })]}
+        cases={[makeCase({ id: 7, projectId: 11, tagProjectIds: [14] })]}
         locationOptions={locationOptions}
       />
     );
     fireEvent.click(screen.getByText("Opretning af tagflade"));
 
-    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(getExtraWorkLocationOptionsAction).toHaveBeenCalledWith(11);
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
     expect(select.value).toBe("11");
-    expect((screen.getByRole("checkbox", { name: "BLOK 2" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: "BLOK 4" }) as HTMLInputElement).checked).toBe(true);
 
     fireEvent.click(screen.getByText("Flyt"));
     expect(updateExtraWorkCaseLocationAction).toHaveBeenCalledWith(7, 11, expect.any(FormData));

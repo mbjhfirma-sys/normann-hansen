@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { extraWorkCases, extraWorkCaseTags, projects, projectAssignments, timeEntries, users } from "@/db/schema";
 import { getProjectDetail } from "./projects";
@@ -100,21 +100,31 @@ export async function createExtraWorkCase(
   const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, data.projectId)).limit(1);
   if (!project) throw new Error("Projekt findes ikke");
 
-  const [created] = await db
-    .insert(extraWorkCases)
-    .values({
-      projectId: data.projectId,
-      title: data.title.trim(),
-      description: data.description?.trim() || undefined,
-      createdBy: session.user.id,
-    })
-    .returning();
+  const values = {
+    projectId: data.projectId,
+    title: data.title.trim(),
+    description: data.description?.trim() || undefined,
+    createdBy: session.user.id,
+  };
 
   const tagIds = dedupeTagProjectIds(data.projectId, data.tagProjectIds);
-  if (tagIds.length > 0) {
-    await db.insert(extraWorkCaseTags).values(tagIds.map((projectId) => ({ extraWorkCaseId: created.id, projectId })));
+  if (tagIds.length === 0) {
+    const [created] = await db.insert(extraWorkCases).values(values).returning();
+    return created;
   }
 
+  // The tag rows need the case's id, so they can't be pre-built independently
+  // for db.batch the way updateExtraWorkCaseLocation's are - reserve the id
+  // up front instead, so both inserts can still be sent together as one
+  // atomic batch. Without this, a failure on the second insert (e.g. a stale
+  // tag project id) would otherwise leave an orphaned, tag-less case row
+  // from the first insert already committed.
+  const reserved = await db.execute<{ nextval: string }>(sql`select nextval('extra_work_cases_id_seq') as nextval`);
+  const id = Number(reserved.rows[0].nextval);
+  const [[created]] = await db.batch([
+    db.insert(extraWorkCases).values({ id, ...values }).returning(),
+    db.insert(extraWorkCaseTags).values(tagIds.map((projectId) => ({ extraWorkCaseId: id, projectId }))),
+  ]);
   return created;
 }
 

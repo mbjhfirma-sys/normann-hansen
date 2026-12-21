@@ -12,6 +12,7 @@ import {
   projectNotes,
   scheduleEntries,
   extraWorkCases,
+  extraWorkCaseTags,
 } from "@/db/schema";
 import { copenhagenDateString, copenhagenDateTimeToUTC, formatCopenhagenTime } from "@/lib/time";
 import { addWeeks, addDays } from "@/lib/calendar-week";
@@ -1009,6 +1010,11 @@ export async function deleteProject(session: AppSession, projectId: number) {
   await db.delete(projectPhotos).where(eq(projectPhotos.projectId, projectId));
   await db.delete(projectDocuments).where(eq(projectDocuments.projectId, projectId));
   await db.delete(projectNotes).where(eq(projectNotes.projectId, projectId));
+  // Only the secondary tag link - an extra-work case's own primary project
+  // (extraWorkCases.projectId) referencing the project being deleted is a
+  // separate, pre-existing gap this function already had before tags
+  // existed, left alone here.
+  await db.delete(extraWorkCaseTags).where(eq(extraWorkCaseTags.projectId, projectId));
 
   const [deleted] = await db.delete(projects).where(eq(projects.id, projectId)).returning({ id: projects.id });
   if (!deleted) throw new Error("Project not found");

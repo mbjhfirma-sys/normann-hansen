@@ -98,12 +98,7 @@ export function ExtraWorkCasesPanel({
       )}
 
       {openCase && (
-        <ExtraWorkCaseDetailDialog
-          caseRow={openCase}
-          projectId={projectId}
-          locationOptions={locationOptions}
-          onClose={() => setOpenCase(null)}
-        />
+        <ExtraWorkCaseDetailDialog caseRow={openCase} projectId={projectId} onClose={() => setOpenCase(null)} />
       )}
     </div>
   );

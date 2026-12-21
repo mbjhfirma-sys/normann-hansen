@@ -21,7 +21,9 @@ import {
   updateExtraWorkCaseLocation,
   deleteExtraWorkCase,
   getExtraWorkCaseHours,
+  getExtraWorkLocationOptions,
 } from "@/lib/data/extra-work";
+import type { ExtraWorkLocationOptions } from "@/components/projects/extra-work-location-picker";
 import { notifyChange } from "@/lib/realtime";
 import {
   parseCreateProjectInput,
@@ -292,5 +294,21 @@ export async function getExtraWorkCaseHoursAction(caseId: number): Promise<Extra
     return await getExtraWorkCaseHours(session, caseId);
   } catch (err) {
     return { entries: [], totalMinutes: 0, error: err instanceof Error ? err.message : "Kunne ikke hente timer" };
+  }
+}
+
+/**
+ * Scoped to the CASE's own current project, not whatever page the detail
+ * dialog happens to be open from - a case can be visible on a page purely
+ * via a secondary tag while its primary (and real tree of valid Bloks) is
+ * elsewhere. Reusing the viewing page's own options there would offer the
+ * wrong tree's Bloks and silently relocate the case into it on submit.
+ */
+export async function getExtraWorkLocationOptionsAction(caseProjectId: number): Promise<ExtraWorkLocationOptions | { error: string }> {
+  const session = await requireOwnerSession();
+  try {
+    return await getExtraWorkLocationOptions(session, caseProjectId);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke hente placering" };
   }
 }

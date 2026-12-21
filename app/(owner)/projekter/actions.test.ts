@@ -19,13 +19,19 @@ vi.mock("@/lib/data/extra-work", () => ({
   updateExtraWorkCaseLocation: vi.fn(),
   deleteExtraWorkCase: vi.fn(),
   getExtraWorkCaseHours: vi.fn(),
+  getExtraWorkLocationOptions: vi.fn(),
 }));
 vi.mock("@/lib/realtime", () => ({ notifyChange: vi.fn() }));
 
 import { createProject, deleteProject } from "@/lib/data/projects";
-import { updateExtraWorkCaseLocation } from "@/lib/data/extra-work";
+import { updateExtraWorkCaseLocation, getExtraWorkLocationOptions } from "@/lib/data/extra-work";
 import { notifyChange } from "@/lib/realtime";
-import { createProjectAction, deleteProjectAction, updateExtraWorkCaseLocationAction } from "./actions";
+import {
+  createProjectAction,
+  deleteProjectAction,
+  updateExtraWorkCaseLocationAction,
+  getExtraWorkLocationOptionsAction,
+} from "./actions";
 
 function formDataWith(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -110,5 +116,24 @@ describe("updateExtraWorkCaseLocationAction", () => {
     expect(result.error).toBeUndefined();
     expect(updateExtraWorkCaseLocation).toHaveBeenCalledWith(expect.anything(), 1, 20, [30]);
     expect(notifyChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getExtraWorkLocationOptionsAction", () => {
+  beforeEach(() => {
+    vi.mocked(getExtraWorkLocationOptions).mockReset();
+  });
+
+  it("returns the options for the given project id", async () => {
+    vi.mocked(getExtraWorkLocationOptions).mockResolvedValueOnce({ topId: 20, topName: "Etape", bloks: [] });
+    const result = await getExtraWorkLocationOptionsAction(20);
+    expect(result).toEqual({ topId: 20, topName: "Etape", bloks: [] });
+    expect(getExtraWorkLocationOptions).toHaveBeenCalledWith(expect.anything(), 20);
+  });
+
+  it("returns a Danish error instead of throwing", async () => {
+    vi.mocked(getExtraWorkLocationOptions).mockRejectedValueOnce(new Error("Projekt findes ikke"));
+    const result = await getExtraWorkLocationOptionsAction(20);
+    expect(result).toEqual({ error: "Projekt findes ikke" });
   });
 });

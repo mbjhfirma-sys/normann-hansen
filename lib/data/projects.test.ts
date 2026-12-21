@@ -11,7 +11,17 @@ import {
   deleteAllDocumentsForProject,
   deleteAllNotesForProject,
 } from "@/db/test-helpers";
-import { projects, projectAssignments, tasks, timeEntries, projectPhotos, projectDocuments, projectNotes, extraWorkCases } from "@/db/schema";
+import {
+  projects,
+  projectAssignments,
+  tasks,
+  timeEntries,
+  projectPhotos,
+  projectDocuments,
+  projectNotes,
+  extraWorkCases,
+  extraWorkCaseTags,
+} from "@/db/schema";
 import { db } from "@/db";
 import {
   listProjects,
@@ -766,5 +776,29 @@ describe("deleteProject", () => {
     await expect(deleteProject(sessionFor(owner), parent.id)).rejects.toThrow("blokke");
 
     await deleteTestProject(phase.id);
+  });
+
+  it("deletes extra-work case tags pointing at the project being deleted, without touching the case or its primary project", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const primary = await createTestProject();
+    cleanupProjects.push(primary.id);
+    const taggedAway = await createTestProject();
+
+    const extraCase = await createExtraWorkCase(sessionFor(owner), {
+      projectId: primary.id,
+      title: "Spans into the project being deleted",
+      tagProjectIds: [taggedAway.id],
+    });
+
+    try {
+      await deleteProject(sessionFor(owner), taggedAway.id);
+
+      expect(await db.select().from(projects).where(eq(projects.id, taggedAway.id))).toHaveLength(0);
+      expect(await db.select().from(extraWorkCaseTags).where(eq(extraWorkCaseTags.extraWorkCaseId, extraCase.id))).toHaveLength(0);
+      expect(await db.select().from(extraWorkCases).where(eq(extraWorkCases.id, extraCase.id))).toHaveLength(1);
+    } finally {
+      await db.delete(extraWorkCases).where(eq(extraWorkCases.id, extraCase.id));
+    }
   });
 });
