@@ -354,6 +354,26 @@ export async function getExtraWorkCaseHours(session: AppSession, caseId: number)
   return { entries, totalMinutes };
 }
 
+/** Each case's secondary tag project ids, for a whole list at once (e.g. so the
+ * Ekstraopgaver panel can pass a case's current tags into its move dialog). */
+export async function getExtraWorkCaseTagsByCaseIds(session: AppSession, caseIds: number[]): Promise<Map<number, number[]>> {
+  requireOwner(session);
+  if (caseIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({ extraWorkCaseId: extraWorkCaseTags.extraWorkCaseId, projectId: extraWorkCaseTags.projectId })
+    .from(extraWorkCaseTags)
+    .where(inArray(extraWorkCaseTags.extraWorkCaseId, caseIds));
+
+  const byCase = new Map<number, number[]>();
+  for (const row of rows) {
+    const list = byCase.get(row.extraWorkCaseId) ?? [];
+    list.push(row.projectId);
+    byCase.set(row.extraWorkCaseId, list);
+  }
+  return byCase;
+}
+
 /** Total time logged per case, for a whole list at once (e.g. the Ekstraopgaver
  * panel) - one grouped query instead of one getExtraWorkCaseHours call per case. */
 export async function getExtraWorkCaseHoursTotals(session: AppSession, caseIds: number[]): Promise<Map<number, number>> {

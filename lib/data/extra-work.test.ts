@@ -13,6 +13,7 @@ import {
   getExtraWorkLocationOptions,
   canLogExtraWork,
   getExtraWorkCaseHoursTotals,
+  getExtraWorkCaseTagsByCaseIds,
 } from "./extra-work";
 import type { AppSession } from "./session";
 
@@ -353,6 +354,41 @@ describe("updateExtraWorkCaseStatus", () => {
     } finally {
       await db.delete(extraWorkCases).where(eq(extraWorkCases.id, created.id));
     }
+  });
+});
+
+describe("getExtraWorkCaseTagsByCaseIds", () => {
+  it("returns each case's secondary tag project ids, and an empty array for one with none", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject();
+    cleanupProjects.push(top.id);
+    const blokA = await createProject(sessionFor(owner), { name: "Blok A", parentProjectId: top.id });
+    const blokB = await createProject(sessionFor(owner), { name: "Blok B", parentProjectId: top.id });
+
+    const tagged = await createExtraWorkCase(sessionFor(owner), {
+      projectId: blokA.id,
+      title: "BLOK A & B",
+      tagProjectIds: [blokB.id],
+    });
+    const untagged = await createExtraWorkCase(sessionFor(owner), { projectId: blokA.id, title: "Solo" });
+
+    try {
+      const result = await getExtraWorkCaseTagsByCaseIds(sessionFor(owner), [tagged.id, untagged.id]);
+      expect(result.get(tagged.id)).toEqual([blokB.id]);
+      expect(result.get(untagged.id) ?? []).toEqual([]);
+    } finally {
+      await db.delete(extraWorkCases).where(inArray(extraWorkCases.id, [tagged.id, untagged.id]));
+      await deleteTestProject(blokA.id);
+      await deleteTestProject(blokB.id);
+    }
+  });
+
+  it("returns an empty map for an empty id list without querying", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const result = await getExtraWorkCaseTagsByCaseIds(sessionFor(owner), []);
+    expect(result.size).toBe(0);
   });
 });
 
