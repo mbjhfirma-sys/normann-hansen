@@ -44,27 +44,33 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-gutter">
-      <h1 className="font-headline-lg text-headline-lg text-on-surface">
-        {copenhagenGreeting(new Date())} {session.user.name}
-      </h1>
+      <div className="animate-nh-rise" style={{ animationDelay: "0ms" }}>
+        <h1 className="font-headline-lg text-headline-lg text-on-surface">
+          {copenhagenGreeting(new Date())} {session.user.name}
+        </h1>
+      </div>
 
-      <DailyBriefing
-        dayLabel={formatCopenhagenDayLabel(new Date())}
-        loggedCount={loggedCount}
-        totalCarpenters={teamStatus.length}
-        activeProjectsCount={activeProjectsCount}
-        notificationCount={notifications.length}
-      />
+      <div className="animate-nh-rise" style={{ animationDelay: "60ms" }}>
+        <DailyBriefing
+          dayLabel={formatCopenhagenDayLabel(new Date())}
+          loggedCount={loggedCount}
+          totalCarpenters={teamStatus.length}
+          activeProjectsCount={activeProjectsCount}
+          notificationCount={notifications.length}
+        />
+      </div>
 
-      <SummaryCards
-        loggedCount={loggedCount}
-        totalCarpenters={teamStatus.length}
-        activeProjectsCount={activeProjectsCount}
-        totalMinutesToday={totalMinutesToday}
-        missingRegistrationsCount={missingRegistrations.length}
-      />
+      <div className="animate-nh-rise" style={{ animationDelay: "120ms" }}>
+        <SummaryCards
+          loggedCount={loggedCount}
+          totalCarpenters={teamStatus.length}
+          activeProjectsCount={activeProjectsCount}
+          totalMinutesToday={totalMinutesToday}
+          missingRegistrationsCount={missingRegistrations.length}
+        />
+      </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter">
+      <div className="animate-nh-rise grid grid-cols-1 xl:grid-cols-2 gap-gutter" style={{ animationDelay: "180ms" }}>
         <LiveActivity items={activity} />
         <div className="flex flex-col gap-gutter">
           <WeatherForecast forecast={forecast} />
@@ -72,7 +78,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter">
+      <div className="animate-nh-rise grid grid-cols-1 xl:grid-cols-2 gap-gutter" style={{ animationDelay: "240ms" }}>
         <ActiveProjectsList projects={activeProjects} />
         <QuickActions />
       </div>
