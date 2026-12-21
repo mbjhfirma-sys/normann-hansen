@@ -10,6 +10,7 @@ import {
   listMyOpenExtraWorkCases,
   updateExtraWorkCaseStatus,
   updateExtraWorkCaseLocation,
+  getExtraWorkLocationOptions,
   canLogExtraWork,
   getExtraWorkCaseHoursTotals,
 } from "./extra-work";
@@ -147,6 +148,31 @@ describe("listExtraWorkCasesForProject", () => {
       expect(fromOtherTop.some((c) => c.id === spansOwnTree.id)).toBe(false);
     } finally {
       await db.delete(extraWorkCases).where(inArray(extraWorkCases.id, [spansOwnTree.id, taggedFromElsewhere.id]));
+      await deleteTestProject(blokA.id);
+      await deleteTestProject(blokB.id);
+    }
+  });
+});
+
+describe("getExtraWorkLocationOptions", () => {
+  it("returns the tree's top node and its direct Bloks, resolved from any node in that tree", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const top = await createTestProject({ name: "Etape 1" });
+    cleanupProjects.push(top.id);
+    const blokA = await createProject(sessionFor(owner), { name: "Blok A", parentProjectId: top.id });
+    const blokB = await createProject(sessionFor(owner), { name: "Blok B", parentProjectId: top.id });
+
+    try {
+      const fromTop = await getExtraWorkLocationOptions(sessionFor(owner), top.id);
+      expect(fromTop.topId).toBe(top.id);
+      expect(fromTop.topName).toBe("Etape 1");
+      expect(fromTop.bloks.map((b) => b.id).sort()).toEqual([blokA.id, blokB.id].sort());
+
+      const fromBlokA = await getExtraWorkLocationOptions(sessionFor(owner), blokA.id);
+      expect(fromBlokA.topId).toBe(top.id);
+      expect(fromBlokA.bloks.map((b) => b.id).sort()).toEqual([blokA.id, blokB.id].sort());
+    } finally {
       await deleteTestProject(blokA.id);
       await deleteTestProject(blokB.id);
     }

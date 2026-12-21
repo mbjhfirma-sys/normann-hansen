@@ -118,6 +118,29 @@ export async function createExtraWorkCase(
   return created;
 }
 
+/**
+ * The options for the Blok/Etape location picker: projectId's tree's top
+ * node (the "hele etapen" choice - a case can legitimately live there, e.g.
+ * "Trappe", "BYGGEPLADS") plus that top node's direct Bloks, resolved the
+ * same way regardless of which node in the tree projectId itself is.
+ * Two-level only (top + its direct children), matching every real project
+ * tree seen so far (no case has needed a third, Etape-under-Project, level
+ * for its own location picker yet).
+ */
+export async function getExtraWorkLocationOptions(
+  session: AppSession,
+  projectId: number
+): Promise<{ topId: number; topName: string; bloks: { id: number; name: string }[] }> {
+  await getProjectDetail(session, projectId);
+  const byId = await getAllProjectNodes();
+  const topId = rootOf(projectId, byId);
+
+  const [topRow] = await db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.id, topId));
+  const bloks = await db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.parentProjectId, topId));
+
+  return { topId: topRow.id, topName: topRow.name, bloks };
+}
+
 /** Every extra-work case anywhere in projectId's tree (its own node, its Etaper, and their Bloks). */
 export async function listExtraWorkCasesForProject(session: AppSession, projectId: number) {
   await getProjectDetail(session, projectId);
