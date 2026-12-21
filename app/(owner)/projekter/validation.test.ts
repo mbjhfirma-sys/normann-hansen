@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseCreateProjectInput, parseUpdateProjectTargetInput } from "./validation";
+import {
+  parseCreateProjectInput,
+  parseUpdateProjectTargetInput,
+  parseCreateExtraWorkCaseInput,
+  parseUpdateExtraWorkCaseLocationInput,
+} from "./validation";
 
 function formDataFrom(values: Record<string, string>): FormData {
   const fd = new FormData();
@@ -60,6 +65,41 @@ describe("parseUpdateProjectTargetInput", () => {
 
   it("rejects a non-numeric target", () => {
     const result = parseUpdateProjectTargetInput(formDataFrom({ targetHours: "abc" }));
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("parseCreateExtraWorkCaseInput", () => {
+  it("coerces repeated tagProjectIds fields into a number array", () => {
+    const fd = formDataFrom({ projectId: "5", title: "BLOK A & B" });
+    fd.append("tagProjectIds", "6");
+    fd.append("tagProjectIds", "7");
+    const result = parseCreateExtraWorkCaseInput(fd);
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.tagProjectIds).toEqual([6, 7]);
+  });
+
+  it("defaults tagProjectIds to an empty array when the field is absent", () => {
+    const result = parseCreateExtraWorkCaseInput(formDataFrom({ projectId: "5", title: "Solo" }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.tagProjectIds).toEqual([]);
+  });
+});
+
+describe("parseUpdateExtraWorkCaseLocationInput", () => {
+  it("accepts a new primary project and repeated tagProjectIds fields", () => {
+    const fd = formDataFrom({ newProjectId: "8" });
+    fd.append("tagProjectIds", "9");
+    const result = parseUpdateExtraWorkCaseLocationInput(fd);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.newProjectId).toBe(8);
+      expect(result.data.tagProjectIds).toEqual([9]);
+    }
+  });
+
+  it("rejects a missing newProjectId", () => {
+    const result = parseUpdateExtraWorkCaseLocationInput(new FormData());
     expect(result.success).toBe(false);
   });
 });

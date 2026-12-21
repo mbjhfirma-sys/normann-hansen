@@ -71,13 +71,30 @@ export const createExtraWorkCaseSchema = z.object({
   projectId: z.coerce.number(),
   title: z.string().min(1, "Titel er påkrævet"),
   description: z.string().optional(),
+  tagProjectIds: z.array(z.coerce.number()).default([]),
 });
 
 export function parseCreateExtraWorkCaseInput(formData: FormData) {
   return createExtraWorkCaseSchema.safeParse({
     projectId: formData.get("projectId"),
     title: formData.get("title"),
+    tagProjectIds: formData.getAll("tagProjectIds"),
     description: formData.get("description") || undefined,
+  });
+}
+
+export const updateExtraWorkCaseLocationSchema = z.object({
+  // .positive(), not bare z.coerce.number(): formData.get() returns null for
+  // a missing field, and Number(null) is 0, not NaN - without this a missing
+  // newProjectId would silently coerce to 0 and pass.
+  newProjectId: z.coerce.number().positive("Vælg et projekt"),
+  tagProjectIds: z.array(z.coerce.number()).default([]),
+});
+
+export function parseUpdateExtraWorkCaseLocationInput(formData: FormData) {
+  return updateExtraWorkCaseLocationSchema.safeParse({
+    newProjectId: formData.get("newProjectId"),
+    tagProjectIds: formData.getAll("tagProjectIds"),
   });
 }
 

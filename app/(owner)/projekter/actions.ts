@@ -18,6 +18,7 @@ import {
   createExtraWorkCase,
   updateExtraWorkCaseStatus,
   updateExtraWorkCase,
+  updateExtraWorkCaseLocation,
   deleteExtraWorkCase,
   getExtraWorkCaseHours,
 } from "@/lib/data/extra-work";
@@ -29,6 +30,7 @@ import {
   parseUpdateProjectTargetInput,
   parseCreateExtraWorkCaseInput,
   parseUpdateExtraWorkCaseInput,
+  parseUpdateExtraWorkCaseLocationInput,
 } from "./validation";
 
 export type CreateProjectResult = { error?: string };
@@ -178,6 +180,33 @@ export async function updateExtraWorkCaseAction(
     return { error: err instanceof Error ? err.message : "Kunne ikke opdatere ekstraopgave" };
   }
   revalidatePath(`/projekter/${projectId}`);
+  notifyChange();
+  return {};
+}
+
+/**
+ * Moves a case's primary Blok/Etape (fixing a mis-attached one) and replaces
+ * its secondary tags. Revalidates both the old and the new project's paths -
+ * both pages' Ekstraopgaver panel and time-target card change.
+ */
+export async function updateExtraWorkCaseLocationAction(
+  caseId: number,
+  oldProjectId: number,
+  formData: FormData
+): Promise<ProjectActionResult> {
+  const parsed = parseUpdateExtraWorkCaseLocationInput(formData);
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Ugyldige data" };
+  }
+
+  const session = await requireOwnerSession();
+  try {
+    await updateExtraWorkCaseLocation(session, caseId, parsed.data.newProjectId, parsed.data.tagProjectIds);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Kunne ikke flytte ekstraopgave" };
+  }
+  revalidatePath(`/projekter/${oldProjectId}`);
+  revalidatePath(`/projekter/${parsed.data.newProjectId}`);
   notifyChange();
   return {};
 }
