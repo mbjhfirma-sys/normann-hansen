@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Card } from "@/components/ui/card";
 import { CompanySettingsForm } from "./company-settings-form";
 import { AccountForm } from "./account-form";
 import { PasswordForm } from "./password-form";
@@ -75,27 +76,53 @@ export function SettingsNavigator({
   const [active, setActive] = useState<Section>("firma");
   const activeSection = SECTIONS.find((s) => s.key === active)!;
 
+  const navListRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const container = navListRef.current;
+    const pill = pillRef.current;
+    if (!container || !pill) return;
+    const activeEl = container.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!activeEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const activeRect = activeEl.getBoundingClientRect();
+    pill.style.transform = `translateY(${activeRect.top - containerRect.top}px)`;
+    pill.style.height = `${activeRect.height}px`;
+    pill.style.opacity = "1";
+  }, [active]);
+
   return (
     <div className="flex flex-col lg:flex-row gap-gutter items-start">
-      <div className="w-full lg:w-52 lg:shrink-0 flex flex-row lg:flex-col gap-0.5 overflow-x-auto">
-        {SECTIONS.map((section) => (
-          <button
-            key={section.key}
-            type="button"
-            onClick={() => setActive(section.key)}
-            className={
-              active === section.key
-                ? "flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-primary-fixed text-primary font-title-lg text-title-lg font-bold text-left shrink-0 whitespace-nowrap"
-                : "flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-on-surface-variant font-title-lg text-title-lg font-medium text-left hover:bg-surface-container-low transition-colors shrink-0 whitespace-nowrap"
-            }
-          >
-            <span className="material-symbols-outlined text-[18px]">{section.icon}</span>
-            {section.label}
-          </button>
-        ))}
-      </div>
+      <Card className="w-full lg:w-fit lg:shrink-0 p-2">
+        <div ref={navListRef} className="relative flex flex-row lg:flex-col gap-0.5 overflow-x-auto">
+          <div
+            ref={pillRef}
+            style={{ opacity: 0 }}
+            className="absolute left-0 right-0 rounded-[10px] bg-surface-container-low -z-10 transition-[transform,height] duration-300"
+          />
+          {SECTIONS.map((section) => (
+            <button
+              key={section.key}
+              type="button"
+              onClick={() => setActive(section.key)}
+              aria-current={active === section.key ? "true" : undefined}
+              className={
+                active === section.key
+                  ? "flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-primary font-body-md text-body-md font-bold text-left shrink-0 whitespace-nowrap"
+                  : "flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-on-surface-variant font-body-md text-body-md font-medium text-left hover:text-primary transition-colors shrink-0 whitespace-nowrap"
+              }
+            >
+              <span className={`material-symbols-outlined ${active === section.key ? "icon-fill" : ""}`}>
+                {section.icon}
+              </span>
+              {section.label}
+            </button>
+          ))}
+        </div>
+      </Card>
 
-      <div className="flex-1 max-w-xl w-full">
+      <Card key={active} className="flex-1 max-w-xl w-full p-6 animate-nh-rise">
         <h3 className="font-title-lg text-title-lg text-on-surface">{activeSection.title}</h3>
         <p className="font-body-md text-body-md text-on-surface-variant mt-1 mb-5">{activeSection.description}</p>
 
@@ -106,7 +133,7 @@ export function SettingsNavigator({
         {active === "bonus" && <BonusRateForm bonusRatePerHour={bonusRatePerHour} />}
         {active === "kontakter" && <ExternalContactsPanel contacts={externalContacts} />}
         {active === "integrationer" && <IntegrationsPanel />}
-      </div>
+      </Card>
     </div>
   );
 }
