@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { signOutAction } from "@/app/actions";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -33,8 +34,8 @@ const FOOTER_ITEMS = [{ href: "/indstillinger", label: "Indstillinger", icon: "s
 
 function navLinkClasses(isActive: boolean) {
   return isActive
-    ? "flex items-center gap-3 px-3 py-2.5 rounded-lg text-primary font-bold transition-transform"
-    : "flex items-center gap-3 px-3 py-2.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors";
+    ? "flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-primary font-bold transition-transform"
+    : "flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors";
 }
 
 export function Sidebar({
@@ -55,6 +56,18 @@ export function Sidebar({
   const pathname = usePathname();
   const navListRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
+  const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null);
+
+  function showTooltip(label: string) {
+    return (e: React.MouseEvent<HTMLElement>) => {
+      if (!collapsed || window.innerWidth < 1024) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 8 });
+    };
+  }
+  function hideTooltip() {
+    setTooltip(null);
+  }
 
   useLayoutEffect(() => {
     const container = navListRef.current;
@@ -84,22 +97,22 @@ export function Sidebar({
 
       <nav
         aria-label="Primær navigation"
-        className={`fixed left-0 top-0 h-full w-64 bg-surface shadow-sm flex flex-col p-base z-40 transition-[width,transform] duration-300 lg:translate-x-0 lg:z-20 ${
+        className={`fixed left-0 top-0 h-full w-64 bg-surface shadow-sm flex flex-col z-40 transition-[width,transform] duration-300 lg:translate-x-0 lg:z-20 ${
           open ? "translate-x-0" : "-translate-x-full"
         } ${collapsed ? "lg:w-20" : "lg:w-64"}`}
       >
-        <div className="px-4 py-6 mb-4 flex items-center justify-between gap-2">
+        <div className="h-16 flex items-center justify-between pl-4 pr-2 shrink-0">
           <Link href="/dashboard" onClick={onClose} className="min-w-0">
-            <div className={`overflow-hidden transition-all duration-300 ${collapsed ? "lg:w-12" : ""}`}>
+            <div className={`overflow-hidden transition-all duration-300 ${collapsed ? "lg:w-8" : ""}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.svg" alt="Normann & Hansen" className="h-10 lg:h-14 w-auto max-w-none" />
+              <img src="/logo.svg" alt="Normann & Hansen" className="h-9 w-auto max-w-none" />
             </div>
           </Link>
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? "Fold sidebar ud" : "Fold sidebar sammen"}
-            className="hidden lg:flex shrink-0 p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container"
+            className="hidden lg:flex w-7 h-7 shrink-0 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container"
           >
             <svg
               className={`w-4 h-4 transition-transform ${collapsed ? "rotate-180" : ""}`}
@@ -116,21 +129,23 @@ export function Sidebar({
             type="button"
             onClick={onClose}
             aria-label="Luk menu"
-            className="lg:hidden shrink-0 p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container"
+            className="lg:hidden w-7 h-7 shrink-0 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container"
           >
             <span className="material-symbols-outlined">close</span>
           </button>
         </div>
-        <div className="px-4 mb-6">
+        <div className="px-3 pb-4 pt-1 shrink-0">
           <Link
             href="/projekter"
             onClick={onClose}
+            onMouseEnter={showTooltip("Nyt Projekt")}
+            onMouseLeave={hideTooltip}
             aria-label="Nyt Projekt"
-            className={`w-full bg-primary hover:bg-on-primary-fixed-variant text-on-primary font-body-md text-body-md font-medium py-2 px-4 rounded-lg shadow-sm transition-colors flex items-center justify-center gap-2 ${
+            className={`w-full bg-primary hover:bg-on-primary-fixed-variant text-on-primary font-body-md text-body-md font-medium py-2.5 px-4 rounded-[10px] shadow-sm shadow-primary/20 transition-colors flex items-center justify-center gap-2 ${
               collapsed ? "lg:justify-center lg:px-0" : ""
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span className="material-symbols-outlined text-[18px] shrink-0">add</span>
             <span className={collapsed ? "lg:hidden" : ""}>Nyt Projekt</span>
           </Link>
         </div>
@@ -138,14 +153,14 @@ export function Sidebar({
           <div
             ref={pillRef}
             style={{ opacity: 0 }}
-            className="absolute left-2 right-2 rounded-lg bg-surface-container -z-10 transition-[transform,height] duration-300"
+            className="absolute left-2 right-2 rounded-[10px] bg-surface-container -z-10 transition-[transform,height] duration-300"
           />
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group, groupIndex) => (
             <div key={group.label}>
               <div
-                className={`px-3 pt-4 pb-1 font-label-md text-[11px] font-bold text-on-surface-variant uppercase tracking-wide ${
-                  collapsed ? "lg:hidden" : ""
-                }`}
+                className={`px-3 pb-1 font-label-md text-[11px] font-bold text-on-surface-variant uppercase tracking-wide ${
+                  groupIndex > 0 ? "pt-4" : ""
+                } ${collapsed ? "lg:hidden" : ""}`}
               >
                 {group.label}
               </div>
@@ -156,11 +171,13 @@ export function Sidebar({
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
+                    onMouseEnter={showTooltip(item.label)}
+                    onMouseLeave={hideTooltip}
                     aria-label={item.label}
                     aria-current={isActive ? "page" : undefined}
-                    className={`relative group ${navLinkClasses(isActive)}`}
+                    className={navLinkClasses(isActive)}
                   >
-                    <span className="material-symbols-outlined">{item.icon}</span>
+                    <span className={`material-symbols-outlined ${isActive ? "icon-fill" : ""}`}>{item.icon}</span>
                     <span className={`label font-body-md text-body-md font-medium ${collapsed ? "lg:hidden" : ""}`}>
                       {item.label}
                     </span>
@@ -172,16 +189,6 @@ export function Sidebar({
                         }`}
                       />
                     )}
-                    <span
-                      aria-hidden="true"
-                      className={
-                        collapsed
-                          ? "hidden lg:group-hover:block absolute left-full top-1/2 -translate-y-1/2 ml-2 whitespace-nowrap rounded-md bg-on-surface text-surface font-label-md text-label-md font-medium px-2 py-1 shadow-sm z-50"
-                          : "hidden"
-                      }
-                    >
-                      {item.label}
-                    </span>
                   </Link>
                 );
               })}
@@ -189,12 +196,24 @@ export function Sidebar({
           ))}
         </div>
         <div className="mt-auto px-2 pb-4 pt-4 border-t border-outline-variant flex flex-col gap-1">
-          <div className={`flex items-center gap-3 px-3 py-2 mb-1 ${collapsed ? "lg:justify-center" : ""}`}>
+          <div
+            className={`group flex items-center gap-2.5 px-2 py-2 mb-1 rounded-[10px] hover:bg-surface-container-low transition-colors ${
+              collapsed ? "lg:justify-center" : ""
+            }`}
+          >
             <Avatar name={userName} size={32} />
-            <div className={collapsed ? "lg:hidden" : ""}>
-              <p className="font-body-md text-body-md font-medium text-on-surface leading-tight">{userName}</p>
-              <p className="font-label-md text-label-md text-on-surface-variant leading-tight">Ejer</p>
+            <div className={`min-w-0 flex-1 ${collapsed ? "lg:hidden" : ""}`}>
+              <p className="font-body-md text-body-md font-medium text-on-surface leading-tight truncate">{userName}</p>
+              <p className="font-label-md text-label-md text-on-surface-variant leading-tight truncate">Ejer</p>
             </div>
+            <span
+              aria-hidden="true"
+              className={`material-symbols-outlined text-[18px] text-outline group-hover:text-primary transition-colors ${
+                collapsed ? "lg:hidden" : ""
+              }`}
+            >
+              unfold_more
+            </span>
           </div>
           {FOOTER_ITEMS.map((item) => {
             const isActive = pathname.startsWith(item.href);
@@ -203,21 +222,40 @@ export function Sidebar({
                 key={item.href}
                 href={item.href}
                 onClick={onClose}
+                onMouseEnter={showTooltip(item.label)}
+                onMouseLeave={hideTooltip}
                 className={`${navLinkClasses(isActive)} ${collapsed ? "lg:justify-center" : ""}`}
               >
-                <span className="material-symbols-outlined">{item.icon}</span>
+                <span className={`material-symbols-outlined ${isActive ? "icon-fill" : ""}`}>{item.icon}</span>
                 <span className={`font-body-md text-body-md font-medium ${collapsed ? "lg:hidden" : ""}`}>{item.label}</span>
               </Link>
             );
           })}
           <form action={signOutAction}>
-            <button type="submit" className={`w-full ${navLinkClasses(false)} ${collapsed ? "lg:justify-center" : ""}`}>
+            <button
+              type="submit"
+              onMouseEnter={showTooltip("Log ud")}
+              onMouseLeave={hideTooltip}
+              className={`w-full ${navLinkClasses(false)} ${collapsed ? "lg:justify-center" : ""}`}
+            >
               <span className="material-symbols-outlined">logout</span>
               <span className={`font-body-md text-body-md font-medium ${collapsed ? "lg:hidden" : ""}`}>Log ud</span>
             </button>
           </form>
         </div>
       </nav>
+
+      {tooltip &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <span
+            className="fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-on-surface text-surface font-label-md text-label-md font-medium px-2 py-1 shadow-sm pointer-events-none"
+            style={{ top: tooltip.top, left: tooltip.left }}
+          >
+            {tooltip.label}
+          </span>,
+          document.body
+        )}
     </>
   );
 }
