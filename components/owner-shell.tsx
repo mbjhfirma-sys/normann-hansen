@@ -24,7 +24,7 @@ export function OwnerShell({
 
   return (
     <div className="min-h-screen bg-background">
-      <Sidebar hasUnreadMessages={hasUnreadMessages} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <Sidebar hasUnreadMessages={hasUnreadMessages} open={menuOpen} onClose={() => setMenuOpen(false)} userName={userName} />
       <TopAppBar
         userName={userName}
         notifications={notifications}
