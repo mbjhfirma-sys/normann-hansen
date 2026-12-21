@@ -50,12 +50,12 @@ describe("Sidebar", () => {
 
   it("renders the settings link in the footer", () => {
     render(<Sidebar userName="Micheal" />);
-    expect(screen.getByText("Indstillinger").closest("a")).toHaveAttribute("href", "/indstillinger");
+    expect(screen.getAllByText("Indstillinger")[0].closest("a")).toHaveAttribute("href", "/indstillinger");
   });
 
   it("renders a sign-out button in the footer", () => {
     render(<Sidebar userName="Micheal" />);
-    expect(screen.getByText("Log ud").closest("button")).toHaveAttribute("type", "submit");
+    expect(screen.getAllByText("Log ud")[0].closest("button")).toHaveAttribute("type", "submit");
   });
 
   it("stays off-canvas by default (mobile) and slides in when open", () => {
@@ -144,23 +144,17 @@ describe("Sidebar tooltips", () => {
     cleanup();
   });
 
-  it("shows a tooltip on hover when collapsed, and hides it on mouse leave", () => {
-    render(<Sidebar userName="Micheal" collapsed={true} />);
-    const link = screen.getByRole("link", { name: "Kalender" });
-    expect(screen.getAllByText("Kalender")).toHaveLength(1);
-
-    fireEvent.mouseEnter(link);
-    expect(screen.getAllByText("Kalender")).toHaveLength(2);
-
-    fireEvent.mouseLeave(link);
-    expect(screen.getAllByText("Kalender")).toHaveLength(1);
+  it("renders each nav item's tooltip fully hidden (no lg:block) when expanded", () => {
+    render(<Sidebar userName="Micheal" collapsed={false} />);
+    const [, tooltip] = screen.getAllByText("Kalender");
+    expect(tooltip).toHaveClass("hidden");
+    expect(tooltip).not.toHaveClass("lg:block");
   });
 
-  it("also shows a tooltip on hover when expanded", () => {
-    render(<Sidebar userName="Micheal" collapsed={false} />);
-    const link = screen.getByRole("link", { name: "Kalender" });
-
-    fireEvent.mouseEnter(link);
-    expect(screen.getAllByText("Kalender")).toHaveLength(2);
+  it("makes the tooltip hoverable (lg:block + lg:group-hover:opacity-100) only when collapsed", () => {
+    render(<Sidebar userName="Micheal" collapsed={true} />);
+    const [, tooltip] = screen.getAllByText("Kalender");
+    expect(tooltip).toHaveClass("lg:block");
+    expect(tooltip).toHaveClass("lg:group-hover:opacity-100");
   });
 });

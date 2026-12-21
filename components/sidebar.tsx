@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useLayoutEffect, useRef } from "react";
 import { signOutAction } from "@/app/actions";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -34,8 +33,14 @@ const FOOTER_ITEMS = [{ href: "/indstillinger", label: "Indstillinger", icon: "s
 
 function navLinkClasses(isActive: boolean) {
   return isActive
-    ? "flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-primary font-bold transition-transform"
-    : "flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors";
+    ? "relative group flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-primary font-bold transition-transform"
+    : "relative group flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors";
+}
+
+function tooltipClasses(collapsed: boolean) {
+  return `absolute left-full top-1/2 ml-1.5 -translate-x-1 -translate-y-1/2 whitespace-nowrap rounded-[7px] bg-on-surface px-2.5 py-1.5 font-label-md text-label-md font-medium text-white opacity-0 shadow-sm pointer-events-none transition-[opacity,transform] duration-150 ease-in-out z-50 hidden ${
+    collapsed ? "lg:block lg:group-hover:opacity-100 lg:group-hover:translate-x-0" : ""
+  }`;
 }
 
 export function Sidebar({
@@ -56,18 +61,6 @@ export function Sidebar({
   const pathname = usePathname();
   const navListRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
-  const [tooltip, setTooltip] = useState<{ label: string; top: number; left: number } | null>(null);
-
-  function showTooltip(label: string) {
-    return (e: React.MouseEvent<HTMLElement>) => {
-      if (window.innerWidth < 1024) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 8 });
-    };
-  }
-  function hideTooltip() {
-    setTooltip(null);
-  }
 
   useLayoutEffect(() => {
     const container = navListRef.current;
@@ -138,15 +131,16 @@ export function Sidebar({
           <Link
             href="/projekter"
             onClick={onClose}
-            onMouseEnter={showTooltip("Nyt Projekt")}
-            onMouseLeave={hideTooltip}
             aria-label="Nyt Projekt"
-            className={`w-full bg-primary hover:bg-on-primary-fixed-variant text-on-primary font-body-md text-body-md font-medium py-2.5 px-4 rounded-[10px] shadow-sm shadow-primary/20 transition-colors flex items-center justify-center gap-2 ${
+            className={`relative group w-full bg-primary hover:bg-on-primary-fixed-variant text-on-primary font-body-md text-body-md font-medium py-2.5 px-4 rounded-[10px] shadow-sm shadow-primary/20 transition-colors flex items-center justify-center gap-2 ${
               collapsed ? "lg:justify-center lg:px-0" : ""
             }`}
           >
             <span className="material-symbols-outlined text-[18px] shrink-0">add</span>
             <span className={collapsed ? "lg:hidden" : ""}>Nyt Projekt</span>
+            <span aria-hidden="true" className={tooltipClasses(collapsed)}>
+              Nyt Projekt
+            </span>
           </Link>
         </div>
         <div ref={navListRef} className="relative flex-1 overflow-y-auto [overflow-x:hidden] flex flex-col gap-1 px-2">
@@ -171,8 +165,6 @@ export function Sidebar({
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
-                    onMouseEnter={showTooltip(item.label)}
-                    onMouseLeave={hideTooltip}
                     aria-label={item.label}
                     aria-current={isActive ? "page" : undefined}
                     className={navLinkClasses(isActive)}
@@ -189,6 +181,9 @@ export function Sidebar({
                         }`}
                       />
                     )}
+                    <span aria-hidden="true" className={tooltipClasses(collapsed)}>
+                      {item.label}
+                    </span>
                   </Link>
                 );
               })}
@@ -222,40 +217,27 @@ export function Sidebar({
                 key={item.href}
                 href={item.href}
                 onClick={onClose}
-                onMouseEnter={showTooltip(item.label)}
-                onMouseLeave={hideTooltip}
                 className={`${navLinkClasses(isActive)} ${collapsed ? "lg:justify-center" : ""}`}
               >
                 <span className={`material-symbols-outlined ${isActive ? "icon-fill" : ""}`}>{item.icon}</span>
                 <span className={`font-body-md text-body-md font-medium ${collapsed ? "lg:hidden" : ""}`}>{item.label}</span>
+                <span aria-hidden="true" className={tooltipClasses(collapsed)}>
+                  {item.label}
+                </span>
               </Link>
             );
           })}
           <form action={signOutAction}>
-            <button
-              type="submit"
-              onMouseEnter={showTooltip("Log ud")}
-              onMouseLeave={hideTooltip}
-              className={`w-full ${navLinkClasses(false)} ${collapsed ? "lg:justify-center" : ""}`}
-            >
+            <button type="submit" className={`w-full ${navLinkClasses(false)} ${collapsed ? "lg:justify-center" : ""}`}>
               <span className="material-symbols-outlined">logout</span>
               <span className={`font-body-md text-body-md font-medium ${collapsed ? "lg:hidden" : ""}`}>Log ud</span>
+              <span aria-hidden="true" className={tooltipClasses(collapsed)}>
+                Log ud
+              </span>
             </button>
           </form>
         </div>
       </nav>
-
-      {tooltip &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <span
-            className="fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-on-surface text-surface font-label-md text-label-md font-medium px-2 py-1 shadow-sm pointer-events-none"
-            style={{ top: tooltip.top, left: tooltip.left }}
-          >
-            {tooltip.label}
-          </span>,
-          document.body
-        )}
     </>
   );
 }
