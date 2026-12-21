@@ -29,3 +29,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-nh-pulse-ring::after { animation: none; display: none; }
 }
+
+@keyframes nh-grow-pct {
+  from { width: 0; }
+  to { width: var(--nh-pct); }
+}
+.animate-nh-grow-pct {
+  animation: nh-grow-pct 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-nh-grow-pct { animation: none; width: var(--nh-pct); }
+}

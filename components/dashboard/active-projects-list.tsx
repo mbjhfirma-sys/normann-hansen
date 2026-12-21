@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { ActiveProjectProgress } from "@/lib/data/dashboard";
@@ -31,8 +32,8 @@ export function ActiveProjectsList({ projects }: { projects: ActiveProjectProgre
               <span className="text-[11.5px] text-on-surface-variant flex-1 truncate hidden sm:block">{p.address}</span>
               <div className="w-10 sm:w-[70px] h-[5px] rounded-full bg-surface-container overflow-hidden shrink-0">
                 <div
-                  className="h-full rounded-full"
-                  style={{ width: `${p.progressPct}%`, background: DOT_COLORS[i % DOT_COLORS.length] }}
+                  className="animate-nh-grow-pct h-full rounded-full"
+                  style={{ "--nh-pct": `${p.progressPct}%`, background: DOT_COLORS[i % DOT_COLORS.length] } as CSSProperties}
                 />
               </div>
               <span className="text-[11px] text-on-surface-variant w-[30px] text-right shrink-0">{p.progressPct}%</span>
