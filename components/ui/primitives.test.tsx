@@ -29,6 +29,13 @@ describe("LiveBadge", () => {
     render(<LiveBadge />);
     expect(screen.getByText("Opdateres live")).toBeInTheDocument();
   });
+
+  it("adds the pulsing-ring animation to the dot only when pulse is true", () => {
+    const { rerender } = render(<LiveBadge />);
+    expect(document.querySelector(".animate-nh-pulse-ring")).not.toBeInTheDocument();
+    rerender(<LiveBadge pulse={true} />);
+    expect(document.querySelector(".animate-nh-pulse-ring")).toBeInTheDocument();
+  });
 });
 
 describe("Avatar", () => {
