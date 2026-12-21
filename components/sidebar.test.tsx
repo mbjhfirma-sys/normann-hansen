@@ -138,3 +138,29 @@ describe("Sidebar collapse", () => {
     expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
   });
 });
+
+describe("Sidebar tooltips", () => {
+  beforeEach(() => {
+    cleanup();
+  });
+
+  it("shows a tooltip on hover when collapsed, and hides it on mouse leave", () => {
+    render(<Sidebar userName="Micheal" collapsed={true} />);
+    const link = screen.getByRole("link", { name: "Kalender" });
+    expect(screen.getAllByText("Kalender")).toHaveLength(1);
+
+    fireEvent.mouseEnter(link);
+    expect(screen.getAllByText("Kalender")).toHaveLength(2);
+
+    fireEvent.mouseLeave(link);
+    expect(screen.getAllByText("Kalender")).toHaveLength(1);
+  });
+
+  it("also shows a tooltip on hover when expanded", () => {
+    render(<Sidebar userName="Micheal" collapsed={false} />);
+    const link = screen.getByRole("link", { name: "Kalender" });
+
+    fireEvent.mouseEnter(link);
+    expect(screen.getAllByText("Kalender")).toHaveLength(2);
+  });
+});

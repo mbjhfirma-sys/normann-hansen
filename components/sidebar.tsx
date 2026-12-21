@@ -60,7 +60,7 @@ export function Sidebar({
 
   function showTooltip(label: string) {
     return (e: React.MouseEvent<HTMLElement>) => {
-      if (!collapsed || window.innerWidth < 1024) return;
+      if (window.innerWidth < 1024) return;
       const rect = e.currentTarget.getBoundingClientRect();
       setTooltip({ label, top: rect.top + rect.height / 2, left: rect.right + 8 });
     };
