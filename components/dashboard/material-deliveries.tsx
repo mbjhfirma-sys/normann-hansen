@@ -26,11 +26,16 @@ export function MaterialDeliveries({ requests }: { requests: ApprovedRequest[] }
         <div className="flex flex-col gap-3">
           {requests.map((r) => (
             <div key={r.id} className="flex justify-between items-baseline gap-2">
-              <div className="min-w-0">
-                <p className="text-[12px] text-on-surface font-medium truncate">
-                  {r.item} &middot; {r.quantity}
-                </p>
-                <p className="text-[11px] text-on-surface-variant truncate">{r.projectName}</p>
+              <div className="flex items-start gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0" aria-hidden="true">
+                  local_shipping
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[12px] text-on-surface font-medium truncate">
+                    {r.item} &middot; {r.quantity}
+                  </p>
+                  <p className="text-[11px] text-on-surface-variant truncate">{r.projectName}</p>
+                </div>
               </div>
               <span className="text-[11px] text-on-surface-variant shrink-0">
                 {r.decidedAt ? `Godkendt ${formatRelativeCopenhagen(r.decidedAt)}` : ""}
