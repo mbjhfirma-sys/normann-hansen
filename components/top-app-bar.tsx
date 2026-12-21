@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { NotificationBell } from "@/components/notification-bell";
 import { SearchModal } from "@/components/search-modal";
 import { markNotificationsReadAction } from "@/app/actions";
@@ -9,17 +12,32 @@ export function TopAppBar({
   onMenuClick,
   searchProjects,
   searchCarpenters,
+  collapsed = false,
 }: {
   userName: string;
   notifications: Notification[];
   onMenuClick?: () => void;
   searchProjects: { id: number; name: string; address: string }[];
   searchCarpenters: { id: number; name: string }[];
+  collapsed?: boolean;
 }) {
   const initial = userName.charAt(0).toUpperCase();
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 0);
+    }
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
-    <header className="fixed top-0 right-0 left-0 lg:left-auto h-16 flex items-center justify-between px-gutter w-full lg:w-[calc(100%-16rem)] lg:ml-64 z-10 bg-background">
+    <header
+      className={`fixed top-0 right-0 left-0 lg:left-auto h-16 flex items-center justify-between px-gutter w-full z-10 backdrop-blur-md bg-background/80 transition-shadow duration-200 ${
+        collapsed ? "lg:w-[calc(100%-5rem)] lg:ml-20" : "lg:w-[calc(100%-16rem)] lg:ml-64"
+      } ${scrolled ? "shadow-sm border-b border-surface-variant" : "border-b border-transparent"}`}
+    >
       <div className="flex items-center gap-2">
         <button
           type="button"

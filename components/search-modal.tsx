@@ -76,12 +76,13 @@ export function SearchModal({ projects, carpenters }: { projects: ProjectOption[
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-[10px] bg-surface-container-lowest border border-surface-variant text-on-surface-variant text-xs hover:bg-surface-container transition-colors"
+        className="hidden md:flex items-center gap-2.5 px-3.5 py-2 w-56 rounded-[10px] bg-surface-container-low border border-surface-variant text-on-surface-variant hover:bg-surface-container transition-colors"
       >
         <span className="material-symbols-outlined text-[14px]">search</span>
-        <span>
-          Søg <span className="text-outline">Ctrl K</span>
-        </span>
+        <span className="flex-1 text-left font-body-md text-body-md text-on-surface-variant">Søg</span>
+        <kbd className="font-label-md text-label-md text-on-surface-variant border border-outline-variant rounded px-1.5 py-0.5">
+          ⌘K
+        </kbd>
       </button>
 
       {open && (
