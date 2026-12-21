@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -85,90 +86,92 @@ export function SearchModal({ projects, carpenters }: { projects: ProjectOption[
         </kbd>
       </button>
 
-      {open && (
-        <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 p-4 pt-[15vh]" onClick={() => setOpen(false)}>
-          <div
-            className="bg-surface-container-lowest rounded-xl w-full max-w-lg shadow-xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-surface-variant">
-              <span className="material-symbols-outlined text-on-surface-variant text-[18px]">search</span>
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSelectedIndex(0);
-                }}
-                onKeyDown={handleInputKeyDown}
-                placeholder="Søg projekter eller medarbejdere..."
-                className="flex-1 bg-transparent outline-none font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant"
-              />
-              <kbd className="font-label-md text-label-md text-on-surface-variant border border-outline-variant rounded px-1.5 py-0.5">
-                Esc
-              </kbd>
-            </div>
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 p-4 pt-[15vh]" onClick={() => setOpen(false)}>
+            <div
+              className="bg-surface-container-lowest rounded-xl w-full max-w-lg shadow-xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-surface-variant">
+                <span className="material-symbols-outlined text-on-surface-variant text-[18px]">search</span>
+                <input
+                  ref={inputRef}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setSelectedIndex(0);
+                  }}
+                  onKeyDown={handleInputKeyDown}
+                  placeholder="Søg projekter eller medarbejdere..."
+                  className="flex-1 bg-transparent outline-none font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant"
+                />
+                <kbd className="font-label-md text-label-md text-on-surface-variant border border-outline-variant rounded px-1.5 py-0.5">
+                  Esc
+                </kbd>
+              </div>
 
-            <div className="max-h-[50vh] overflow-y-auto">
-              {results.length === 0 ? (
-                <p className="font-body-md text-body-md text-on-surface-variant text-center py-8">Ingen resultater</p>
-              ) : (
-                <>
-                  {projectResults.length > 0 && (
-                    <div className="py-2">
-                      <p className="font-label-md text-[11px] font-bold text-on-surface-variant uppercase px-4 pb-1">Projekter</p>
-                      {projectResults.map((r) => {
-                        const index = results.indexOf(r);
-                        return (
-                          <button
-                            key={`project-${r.id}`}
-                            type="button"
-                            onClick={() => navigateTo(r.href)}
-                            onMouseEnter={() => setSelectedIndex(index)}
-                            className={`w-full flex items-center gap-2 px-4 py-2 text-left ${
-                              index === selectedIndex ? "bg-surface-container" : ""
-                            }`}
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">folder</span>
-                            <span className="min-w-0 flex-1">
-                              <span className="font-body-md text-body-md text-on-surface block truncate">{r.label}</span>
-                              {r.sublabel && (
-                                <span className="font-label-md text-label-md text-on-surface-variant block truncate">{r.sublabel}</span>
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {carpenterResults.length > 0 && (
-                    <div className="py-2 border-t border-surface-variant">
-                      <p className="font-label-md text-[11px] font-bold text-on-surface-variant uppercase px-4 pb-1">Medarbejdere</p>
-                      {carpenterResults.map((r) => {
-                        const index = results.indexOf(r);
-                        return (
-                          <button
-                            key={`carpenter-${r.id}`}
-                            type="button"
-                            onClick={() => navigateTo(r.href)}
-                            onMouseEnter={() => setSelectedIndex(index)}
-                            className={`w-full flex items-center gap-2 px-4 py-2 text-left ${
-                              index === selectedIndex ? "bg-surface-container" : ""
-                            }`}
-                          >
-                            <Avatar name={r.label} size={20} />
-                            <span className="font-body-md text-body-md text-on-surface truncate">{r.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
+              <div className="max-h-[50vh] overflow-y-auto">
+                {results.length === 0 ? (
+                  <p className="font-body-md text-body-md text-on-surface-variant text-center py-8">Ingen resultater</p>
+                ) : (
+                  <>
+                    {projectResults.length > 0 && (
+                      <div className="py-2">
+                        <p className="font-label-md text-[11px] font-bold text-on-surface-variant uppercase px-4 pb-1">Projekter</p>
+                        {projectResults.map((r) => {
+                          const index = results.indexOf(r);
+                          return (
+                            <button
+                              key={`project-${r.id}`}
+                              type="button"
+                              onClick={() => navigateTo(r.href)}
+                              onMouseEnter={() => setSelectedIndex(index)}
+                              className={`w-full flex items-center gap-2 px-4 py-2 text-left ${
+                                index === selectedIndex ? "bg-surface-container" : ""
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">folder</span>
+                              <span className="min-w-0 flex-1">
+                                <span className="font-body-md text-body-md text-on-surface block truncate">{r.label}</span>
+                                {r.sublabel && (
+                                  <span className="font-label-md text-label-md text-on-surface-variant block truncate">{r.sublabel}</span>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {carpenterResults.length > 0 && (
+                      <div className="py-2 border-t border-surface-variant">
+                        <p className="font-label-md text-[11px] font-bold text-on-surface-variant uppercase px-4 pb-1">Medarbejdere</p>
+                        {carpenterResults.map((r) => {
+                          const index = results.indexOf(r);
+                          return (
+                            <button
+                              key={`carpenter-${r.id}`}
+                              type="button"
+                              onClick={() => navigateTo(r.href)}
+                              onMouseEnter={() => setSelectedIndex(index)}
+                              className={`w-full flex items-center gap-2 px-4 py-2 text-left ${
+                                index === selectedIndex ? "bg-surface-container" : ""
+                              }`}
+                            >
+                              <Avatar name={r.label} size={20} />
+                              <span className="font-body-md text-body-md text-on-surface truncate">{r.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
