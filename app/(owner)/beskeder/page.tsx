@@ -22,7 +22,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   const activeContact = activeUserId ? conversations.find((c) => c.userId === activeUserId) : null;
 
   return (
-    <div className="h-[calc(100vh-9rem)] flex bg-surface-container-lowest rounded-xl border border-surface-variant overflow-hidden">
+    <div className="h-[calc(100vh-9rem)] flex bg-surface-container-lowest rounded-xl border border-surface-variant overflow-hidden shadow-sm animate-nh-rise">
       <MarkRead key={activeUserId ?? "broadcast"} action={markThreadReadAction.bind(null, activeUserId)} />
 
       <ConversationList

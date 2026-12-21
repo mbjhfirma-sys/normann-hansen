@@ -63,7 +63,7 @@ export function MessageComposer({
                 type="button"
                 onClick={() => removeFile(i)}
                 aria-label={`Fjern ${file.name}`}
-                className="text-on-surface-variant hover:text-error"
+                className="text-on-surface-variant hover:text-error transition-colors"
               >
                 <span className="material-symbols-outlined text-[15px]">close</span>
               </button>
@@ -71,7 +71,7 @@ export function MessageComposer({
           ))}
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-2 rounded-[14px] border border-outline-variant bg-surface-container-lowest px-2 py-2 transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_rgba(0,53,148,0.1)]">
         <input
           ref={fileInputRef}
           type="file"
@@ -87,7 +87,7 @@ export function MessageComposer({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           aria-label="Vedhæft fil"
-          className="p-2.5 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors shrink-0"
+          className="w-9 h-9 rounded-[10px] flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low hover:text-primary transition-colors shrink-0"
         >
           <span className="material-symbols-outlined text-[20px]">attach_file</span>
         </button>
@@ -96,7 +96,7 @@ export function MessageComposer({
           onChange={(e) => setBody(e.target.value)}
           placeholder={placeholder}
           rows={1}
-          className="flex-1 resize-none bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2.5 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary"
+          className="flex-1 resize-none bg-transparent px-1 py-1.5 font-body-md text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -107,10 +107,10 @@ export function MessageComposer({
         <button
           type="submit"
           disabled={sending || (!body.trim() && files.length === 0)}
-          className="p-2.5 rounded-lg bg-primary text-on-primary disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          className="w-9 h-9 rounded-[10px] bg-primary text-on-primary disabled:opacity-40 disabled:cursor-not-allowed shrink-0 flex items-center justify-center shadow-sm shadow-primary/20 hover:bg-on-primary-fixed-variant transition-colors"
           aria-label="Send"
         >
-          <span className="material-symbols-outlined text-[20px]">send</span>
+          <span className="material-symbols-outlined text-[18px]">send</span>
         </button>
       </div>
     </form>

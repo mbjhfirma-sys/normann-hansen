@@ -59,7 +59,7 @@ export function BroadcastFeed({ messages }: { messages: MessageItem[] }) {
     <div className="flex flex-col gap-4">
       {messages.length === 0 && <p className="font-body-md text-body-md text-on-surface-variant">Ingen beskeder endnu.</p>}
       {messages.map((m) => (
-        <div key={m.id} className="flex gap-3">
+        <div key={m.id} className="flex gap-3 animate-nh-rise">
           <Avatar name={m.senderName} imageUrl={m.senderAvatarUrl} size={36} />
           <div className="flex-1">
             <div className="flex items-baseline gap-2">
@@ -85,12 +85,12 @@ export function DirectThread({ messages, currentUserId }: { messages: MessageIte
       {messages.map((m) => {
         const isMine = m.senderUserId === currentUserId;
         return (
-          <div key={m.id} className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
+          <div key={m.id} className={`flex animate-nh-rise ${isMine ? "justify-end" : "justify-start"}`}>
             <div className={`max-w-md ${isMine ? "items-end" : "items-start"} flex flex-col`}>
               <div
                 className={
                   isMine
-                    ? "bg-primary text-on-primary rounded-2xl rounded-br-sm px-4 py-2.5"
+                    ? "bg-primary text-on-primary rounded-2xl rounded-br-sm px-4 py-2.5 shadow-sm shadow-primary/10"
                     : "bg-surface-container-low text-on-surface rounded-2xl rounded-bl-sm px-4 py-2.5"
                 }
               >
