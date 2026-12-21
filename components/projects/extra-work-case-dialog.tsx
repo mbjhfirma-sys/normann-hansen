@@ -5,8 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { createExtraWorkCaseAction } from "@/app/(owner)/projekter/actions";
+import { ExtraWorkLocationPicker, type ExtraWorkLocationOptions } from "./extra-work-location-picker";
 
-export function ExtraWorkCaseDialog({ projectId }: { projectId: number }) {
+export function ExtraWorkCaseDialog({
+  projectId,
+  locationOptions,
+}: {
+  projectId: number;
+  locationOptions: ExtraWorkLocationOptions;
+}) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -34,7 +41,11 @@ export function ExtraWorkCaseDialog({ projectId }: { projectId: number }) {
                 }
               }}
             >
-              <input type="hidden" name="projectId" value={projectId} />
+              <ExtraWorkLocationPicker
+                options={locationOptions}
+                primaryFieldName="projectId"
+                defaultPrimaryProjectId={projectId}
+              />
               <div>
                 <label className="block font-label-md text-label-md text-on-surface-variant mb-1">Titel</label>
                 <Input name="title" required placeholder="F.eks. Flyt døråbning" />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { ExtraWorkCasesPanel, type ExtraWorkCaseRow } from "./extra-work-cases-panel";
 
 vi.mock("@/components/ui/toast", () => ({
@@ -10,6 +10,7 @@ vi.mock("@/app/(owner)/projekter/actions", () => ({
   createExtraWorkCaseAction: vi.fn(),
   toggleExtraWorkCaseStatusAction: vi.fn(),
   updateExtraWorkCaseAction: vi.fn(),
+  updateExtraWorkCaseLocationAction: vi.fn(),
   deleteExtraWorkCaseAction: vi.fn(),
   getExtraWorkCaseHoursAction: vi.fn().mockResolvedValue({ entries: [], totalMinutes: 0 }),
 }));
@@ -23,13 +24,23 @@ function makeCase(overrides: Partial<ExtraWorkCaseRow> = {}): ExtraWorkCaseRow {
     description: null,
     status: "open",
     totalMinutes: 0,
+    tagProjectIds: [],
     ...overrides,
   };
 }
 
+const locationOptions = {
+  topId: 10,
+  topName: "Etape 1",
+  bloks: [
+    { id: 11, name: "BLOK 1" },
+    { id: 12, name: "BLOK 2" },
+  ],
+};
+
 describe("ExtraWorkCasesPanel hours", () => {
   it("shows the case count but no aggregate line when nothing has been logged", () => {
-    render(<ExtraWorkCasesPanel projectId={10} cases={[makeCase()]} />);
+    render(<ExtraWorkCasesPanel projectId={10} cases={[makeCase()]} locationOptions={locationOptions} />);
     expect(screen.getByText("Ekstraopgaver (1)")).toBeInTheDocument();
     expect(screen.queryByText(/registreret i alt/)).not.toBeInTheDocument();
   });
@@ -39,6 +50,7 @@ describe("ExtraWorkCasesPanel hours", () => {
       <ExtraWorkCasesPanel
         projectId={10}
         cases={[makeCase({ id: 1, totalMinutes: 90 }), makeCase({ id: 2, totalMinutes: 30 })]}
+        locationOptions={locationOptions}
       />
     );
     // 90 + 30 minutes = 2,0 timer.
@@ -53,9 +65,44 @@ describe("ExtraWorkCasesPanel hours", () => {
           makeCase({ id: 1, title: "Opretning af tagflade", totalMinutes: 210 }),
           makeCase({ id: 2, title: "Flyt døråbning", totalMinutes: 0 }),
         ]}
+        locationOptions={locationOptions}
       />
     );
     expect(screen.getByText("3,5 timer")).toBeInTheDocument();
     expect(screen.getByText("Flyt døråbning")).toBeInTheDocument();
+  });
+});
+
+describe("ExtraWorkCasesPanel location picker", () => {
+  it("the create dialog's picker defaults to the page's own project and lists every Blok", () => {
+    render(<ExtraWorkCasesPanel projectId={10} cases={[]} locationOptions={locationOptions} />);
+    fireEvent.click(screen.getByText("Opret ekstraopgave"));
+
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(select.name).toBe("projectId");
+    expect(select.value).toBe("10");
+    expect(screen.getByRole("option", { name: "BLOK 1" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "BLOK 2" })).toBeInTheDocument();
+  });
+
+  it("the detail dialog's move form defaults to the case's own project and current tags, and calls the location action on submit", async () => {
+    const { updateExtraWorkCaseLocationAction } = await import("@/app/(owner)/projekter/actions");
+    vi.mocked(updateExtraWorkCaseLocationAction).mockResolvedValue({});
+
+    render(
+      <ExtraWorkCasesPanel
+        projectId={10}
+        cases={[makeCase({ id: 7, projectId: 11, tagProjectIds: [12] })]}
+        locationOptions={locationOptions}
+      />
+    );
+    fireEvent.click(screen.getByText("Opretning af tagflade"));
+
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(select.value).toBe("11");
+    expect((screen.getByRole("checkbox", { name: "BLOK 2" }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(screen.getByText("Flyt"));
+    expect(updateExtraWorkCaseLocationAction).toHaveBeenCalledWith(7, 11, expect.any(FormData));
   });
 });

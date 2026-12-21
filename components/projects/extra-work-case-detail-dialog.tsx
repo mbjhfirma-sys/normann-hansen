@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import type { ExtraWorkCaseRow } from "./extra-work-cases-panel";
+import { ExtraWorkLocationPicker, type ExtraWorkLocationOptions } from "./extra-work-location-picker";
 import {
   updateExtraWorkCaseAction,
+  updateExtraWorkCaseLocationAction,
   deleteExtraWorkCaseAction,
   getExtraWorkCaseHoursAction,
   type ExtraWorkCaseHoursResult,
@@ -22,16 +24,20 @@ function formatMinutes(minutes: number): string {
 export function ExtraWorkCaseDetailDialog({
   caseRow,
   projectId,
+  locationOptions,
   onClose,
 }: {
   caseRow: ExtraWorkCaseRow;
   projectId: number;
+  locationOptions: ExtraWorkLocationOptions;
   onClose: () => void;
 }) {
   const { showToast } = useToast();
   const [title, setTitle] = useState(caseRow.title);
   const [description, setDescription] = useState(caseRow.description ?? "");
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +67,19 @@ export function ExtraWorkCaseDetailDialog({
       setError(result.error);
     } else {
       showToast("Ekstraopgave opdateret");
+      onClose();
+    }
+  }
+
+  async function handleMove(formData: FormData) {
+    setMoving(true);
+    setMoveError(null);
+    const result = await updateExtraWorkCaseLocationAction(caseRow.id, caseRow.projectId, formData);
+    setMoving(false);
+    if (result.error) {
+      setMoveError(result.error);
+    } else {
+      showToast("Ekstraopgave flyttet");
       onClose();
     }
   }
@@ -96,6 +115,22 @@ export function ExtraWorkCaseDetailDialog({
           <div className="flex justify-end gap-2">
             <Button type="submit" disabled={saving}>
               {saving ? "Gemmer..." : "Gem ændringer"}
+            </Button>
+          </div>
+        </form>
+
+        <form action={handleMove} className="space-y-4 border-t border-surface-variant pt-4">
+          <h4 className="font-label-md text-label-md text-on-surface-variant uppercase">Placering</h4>
+          <ExtraWorkLocationPicker
+            options={locationOptions}
+            primaryFieldName="newProjectId"
+            defaultPrimaryProjectId={caseRow.projectId}
+            defaultTagProjectIds={caseRow.tagProjectIds}
+          />
+          {moveError && <p className="font-body-md text-body-md text-error">{moveError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="submit" variant="secondary" disabled={moving}>
+              {moving ? "Flytter..." : "Flyt"}
             </Button>
           </div>
         </form>

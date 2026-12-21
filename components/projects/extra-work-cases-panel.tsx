@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { ExtraWorkCaseDialog } from "./extra-work-case-dialog";
 import { ExtraWorkCaseDetailDialog } from "./extra-work-case-detail-dialog";
+import type { ExtraWorkLocationOptions } from "./extra-work-location-picker";
 import { toggleExtraWorkCaseStatusAction } from "@/app/(owner)/projekter/actions";
 
 export type ExtraWorkCaseRow = {
@@ -16,13 +17,22 @@ export type ExtraWorkCaseRow = {
   description: string | null;
   status: "open" | "completed";
   totalMinutes: number;
+  tagProjectIds: number[];
 };
 
 function formatHours(minutes: number): string {
   return `${(minutes / 60).toFixed(1).replace(".", ",")} timer`;
 }
 
-export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; cases: ExtraWorkCaseRow[] }) {
+export function ExtraWorkCasesPanel({
+  projectId,
+  cases,
+  locationOptions,
+}: {
+  projectId: number;
+  cases: ExtraWorkCaseRow[];
+  locationOptions: ExtraWorkLocationOptions;
+}) {
   const [isPending, startTransition] = useTransition();
   const { showToast } = useToast();
   const [openCase, setOpenCase] = useState<ExtraWorkCaseRow | null>(null);
@@ -48,7 +58,7 @@ export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; c
             <p className="font-label-md text-label-md text-on-surface-variant">{formatHours(totalMinutes)} registreret i alt</p>
           )}
         </div>
-        <ExtraWorkCaseDialog projectId={projectId} />
+        <ExtraWorkCaseDialog projectId={projectId} locationOptions={locationOptions} />
       </div>
       {cases.length === 0 ? (
         <div className="border border-dashed border-outline-variant rounded-lg p-6 text-center">
@@ -88,7 +98,12 @@ export function ExtraWorkCasesPanel({ projectId, cases }: { projectId: number; c
       )}
 
       {openCase && (
-        <ExtraWorkCaseDetailDialog caseRow={openCase} projectId={projectId} onClose={() => setOpenCase(null)} />
+        <ExtraWorkCaseDetailDialog
+          caseRow={openCase}
+          projectId={projectId}
+          locationOptions={locationOptions}
+          onClose={() => setOpenCase(null)}
+        />
       )}
     </div>
   );

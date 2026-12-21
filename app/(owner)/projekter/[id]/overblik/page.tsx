@@ -12,7 +12,12 @@ import {
 } from "@/lib/data/projects";
 import { listTasks } from "@/lib/data/tasks";
 import { getTodayTeamStatus } from "@/lib/data/time-entries";
-import { listExtraWorkCasesForProject, getExtraWorkCaseHoursTotals } from "@/lib/data/extra-work";
+import {
+  listExtraWorkCasesForProject,
+  getExtraWorkCaseHoursTotals,
+  getExtraWorkCaseTagsByCaseIds,
+  getExtraWorkLocationOptions,
+} from "@/lib/data/extra-work";
 import { listCarpenters } from "@/lib/data/users";
 import { getBonusRatePerHour } from "@/lib/data/settings";
 import { getCopenhagenWeekdayForecast } from "@/lib/weather";
@@ -80,6 +85,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     ownHours,
     bonusRatePerHour,
     phases,
+    locationOptions,
   ] = await Promise.all([
     getProjectDetail(session, projectId),
     getProjectAssignees(session, projectId),
@@ -97,12 +103,23 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
     // is a leaf with no children of its own, so this naturally resolves to
     // [] for one without needing to wait on `depth` first.
     getProjectPhaseSummaries(session, projectId),
+    getExtraWorkLocationOptions(session, projectId),
   ]);
-  const extraWorkCaseHours = await getExtraWorkCaseHoursTotals(
-    session,
-    extraWorkCases.map((c) => c.id)
-  );
-  const extraWorkCasesWithHours = extraWorkCases.map((c) => ({ ...c, totalMinutes: extraWorkCaseHours.get(c.id) ?? 0 }));
+  const [extraWorkCaseHours, extraWorkCaseTags] = await Promise.all([
+    getExtraWorkCaseHoursTotals(
+      session,
+      extraWorkCases.map((c) => c.id)
+    ),
+    getExtraWorkCaseTagsByCaseIds(
+      session,
+      extraWorkCases.map((c) => c.id)
+    ),
+  ]);
+  const extraWorkCasesWithHours = extraWorkCases.map((c) => ({
+    ...c,
+    totalMinutes: extraWorkCaseHours.get(c.id) ?? 0,
+    tagProjectIds: extraWorkCaseTags.get(c.id) ?? [],
+  }));
   const phaseLabel = "blok";
   const phaseSectionLabel = "Blokke";
 
@@ -253,7 +270,7 @@ export default async function ProjectOverviewPage({ params }: { params: Promise<
             </div>
           )}
 
-          <ExtraWorkCasesPanel projectId={project.id} cases={extraWorkCasesWithHours} />
+          <ExtraWorkCasesPanel projectId={project.id} cases={extraWorkCasesWithHours} locationOptions={locationOptions} />
         </div>
 
         <div className="bg-surface-container-lowest border border-surface-variant rounded-xl p-5">
