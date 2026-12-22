@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { LoginLoader } from "@/components/login-loader";
 import { loginAction } from "./actions";
 
@@ -18,7 +17,6 @@ const DEV_ACCOUNTS = [
 type SubmitState = "idle" | "loading" | "success";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
@@ -57,7 +55,12 @@ export default function LoginPage() {
   }
 
   if (loggedIn) {
-    return <LoginLoader onFinished={() => router.push("/")} />;
+    // A full navigation, not router.push: router.push is a soft client-side
+    // navigation through Next's Router Cache, which can replay a stale
+    // unauthenticated render of "/" from before login instead of reading the
+    // session cookie the server action just set — producing a blank screen
+    // until the user manually reloads. A hard navigation always re-fetches.
+    return <LoginLoader onFinished={() => window.location.assign("/")} />;
   }
 
   return (
