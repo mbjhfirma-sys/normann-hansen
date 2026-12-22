@@ -652,13 +652,24 @@ async function projectAndRelatedIds(projectId: number): Promise<number[]> {
   return [...ids];
 }
 
-export async function getProjectDetail(session: AppSession, projectId: number) {
-  if (session.user.role !== "owner") {
+/**
+ * Every project-scoped lib/data function re-checks authorization itself by
+ * calling getProjectDetail (see CLAUDE.md's "Owner-or-assigned-carpenter"
+ * shape) - on a single page render that's commonly 3-7 sibling functions,
+ * each repeating the same assignment-tree-walk and project-row lookup as
+ * fresh DB round trips. cache() memoizes that per request so the real
+ * authorization check still runs, just once per (user, role, project)
+ * triple instead of once per caller. Keyed on primitives, not the session
+ * object itself: requireSession() returns a new object on every call, so a
+ * cache keyed on session identity would never hit.
+ */
+const getProjectDetailForUser = cache(async (userId: number, role: "owner" | "carpenter", projectId: number) => {
+  if (role !== "owner") {
     const candidateIds = await projectAndRelatedIds(projectId);
     const [assignment] = await db
       .select()
       .from(projectAssignments)
-      .where(and(inArray(projectAssignments.projectId, candidateIds), eq(projectAssignments.userId, session.user.id)))
+      .where(and(inArray(projectAssignments.projectId, candidateIds), eq(projectAssignments.userId, userId)))
       .limit(1);
     if (!assignment) throw new Error("Not authorized");
   }
@@ -666,6 +677,10 @@ export async function getProjectDetail(session: AppSession, projectId: number) {
   const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
   if (!project) throw new Error("Project not found");
   return project;
+});
+
+export async function getProjectDetail(session: AppSession, projectId: number) {
+  return getProjectDetailForUser(session.user.id, session.user.role, projectId);
 }
 
 export async function createProject(
