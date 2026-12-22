@@ -93,6 +93,36 @@ describe("createProject default team", () => {
   });
 });
 
+describe("listMyProjects / Etape-Blok tree", () => {
+  it("excludes an Etape that has Blok children, but keeps the Bloks themselves and a plain top-level project", async () => {
+    const owner = await createTestUser({ role: "owner" });
+    cleanupUsers.push(owner.id);
+    const carpenter = await createTestUser({ role: "carpenter" });
+    cleanupUsers.push(carpenter.id);
+    const etape = await createTestProject({ name: "Etape 1" });
+    const blok = await createTestProject({ name: "Blok 1", parentProjectId: etape.id });
+    const plainProject = await createTestProject({ name: "Skolegade 4" });
+    cleanupProjects.push(plainProject.id);
+
+    try {
+      await assignEmployeeToProject(sessionFor(owner), etape.id, carpenter.id);
+      await assignEmployeeToProject(sessionFor(owner), blok.id, carpenter.id);
+      await assignEmployeeToProject(sessionFor(owner), plainProject.id, carpenter.id);
+
+      const myProjects = await listMyProjects(sessionFor(carpenter));
+      expect(myProjects.some((p) => p.id === etape.id)).toBe(false);
+      expect(myProjects.some((p) => p.id === blok.id)).toBe(true);
+      expect(myProjects.some((p) => p.id === plainProject.id)).toBe(true);
+    } finally {
+      // Child must be deleted before parent - the FK constraint forbids the reverse order.
+      await deleteAllAssignmentsForProject(blok.id);
+      await deleteAllAssignmentsForProject(etape.id);
+      await deleteTestProject(blok.id);
+      await deleteTestProject(etape.id);
+    }
+  });
+});
+
 describe("removeProjectAssignment / assignEmployeeToProject", () => {
   it("preserves a removed carpenter's read access to project history but blocks logging new time", async () => {
     const owner = await createTestUser({ role: "owner" });

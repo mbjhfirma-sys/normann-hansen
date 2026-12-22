@@ -99,6 +99,30 @@ describe("TallyCard", () => {
     expect(screen.getByRole("button", { name: /Vælg projekt eller opgave/ })).toBeInTheDocument();
   });
 
+  it("groups the picker into Projekter and Ekstraopgaver sections, sub-grouping extra work by project", () => {
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: /Vælg projekt eller opgave/ }));
+
+    const projektHeading = screen.getByText("PROJEKTER");
+    const ekstraHeading = screen.getByText("EKSTRAOPGAVER");
+    const villavej = screen.getByText("Villavej 12", { selector: "button *" });
+    const skolegade = screen.getByText("Skolegade 4", { selector: "button *" });
+    const flytDoraabning = screen.getByText("Flyt døråbning");
+
+    // Projekter section precedes Ekstraopgaver, and within each, items follow document order.
+    expect(
+      projektHeading.compareDocumentPosition(ekstraHeading) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      projektHeading.compareDocumentPosition(villavej) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      ekstraHeading.compareDocumentPosition(flytDoraabning) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(villavej).toBeInTheDocument();
+    expect(skolegade).toBeInTheDocument();
+  });
+
   it("disables Gem timer at zero total, enables it once something is added", () => {
     renderCard();
     expect(screen.getByRole("button", { name: "Gem timer for i dag" })).toBeDisabled();

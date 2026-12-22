@@ -7,8 +7,18 @@ import { saveMyDayEntriesAction } from "@/app/(carpenter)/hjem/actions";
 import { copenhagenDateString } from "@/lib/time";
 
 type SavedEntry = { projectId: number | null; extraWorkCaseId: number | null; name: string; hours: number };
-type CatalogItem = { key: string; projectId: number | null; extraWorkCaseId: number | null; name: string; sub: string };
+type CatalogItem = {
+  key: string;
+  projectId: number | null;
+  extraWorkCaseId: number | null;
+  name: string;
+  sub: string;
+  projectName?: string;
+};
 type Row = CatalogItem & { hours: number };
+
+// Numeric-aware so "Blok 2" sorts before "Blok 10" instead of after it.
+const NATURAL_SORT = new Intl.Collator("da-DK", { numeric: true, sensitivity: "base" });
 
 interface TallyCardProps {
   status: "logged" | "not_started" | "absent";
@@ -82,6 +92,7 @@ export function TallyCard({
       extraWorkCaseId: c.id,
       name: c.title,
       sub: "Ekstraopgave",
+      projectName: c.projectName,
     })),
   ];
 
@@ -100,6 +111,21 @@ export function TallyCard({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const availableCatalog = catalog.filter((c) => !rows.some((r) => r.key === c.key));
+
+  const projectItems = availableCatalog
+    .filter((c) => c.extraWorkCaseId == null)
+    .sort((a, b) => NATURAL_SORT.compare(a.name, b.name));
+
+  const extraWorkByProject = new Map<string, CatalogItem[]>();
+  for (const item of availableCatalog.filter((c) => c.extraWorkCaseId != null)) {
+    const group = item.projectName ?? "Andet";
+    const list = extraWorkByProject.get(group) ?? [];
+    list.push(item);
+    extraWorkByProject.set(group, list);
+  }
+  const extraWorkGroups = [...extraWorkByProject.entries()]
+    .sort(([a], [b]) => NATURAL_SORT.compare(a, b))
+    .map(([projectName, items]) => [projectName, items.sort((a, b) => NATURAL_SORT.compare(a.name, b.name))] as const);
   const total = rows.reduce((sum, r) => sum + r.hours, 0);
   // Also true once savedRows is non-empty: removing your only (or last)
   // saved entry brings total to 0, but that removal still needs to reach
@@ -226,26 +252,62 @@ export function TallyCard({
 
       {pickerOpen ? (
         <div className="border border-outline-variant rounded-lg overflow-hidden">
-          {availableCatalog.length > 0 ? (
-            availableCatalog.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => addItem(item)}
-                className="w-full flex items-center justify-between gap-2 bg-surface-container-lowest border-b border-surface-variant last:border-b-0 px-3 py-3 text-left"
-              >
-                <span>
-                  <span className="block font-body-md text-body-md text-on-surface font-semibold">{item.name}</span>
-                  <span className="block font-label-md text-label-md text-on-surface-variant">{item.sub}</span>
-                </span>
-                <span className="material-symbols-outlined text-primary">add_circle</span>
-              </button>
-            ))
-          ) : (
-            <p className="p-3.5 font-label-md text-label-md text-on-surface-variant text-center">
-              Alle dine projekter og opgaver er allerede tilføjet.
-            </p>
-          )}
+          <div className="max-h-80 overflow-y-auto">
+            {availableCatalog.length > 0 ? (
+              <>
+                {projectItems.length > 0 && (
+                  <div>
+                    <p className="px-3 pt-2.5 pb-1 font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">
+                      PROJEKTER
+                    </p>
+                    {projectItems.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => addItem(item)}
+                        className="w-full flex items-center justify-between gap-2 bg-surface-container-lowest border-b border-surface-variant last:border-b-0 px-3 py-3 text-left"
+                      >
+                        <span>
+                          <span className="block font-body-md text-body-md text-on-surface font-semibold">{item.name}</span>
+                          <span className="block font-label-md text-label-md text-on-surface-variant">{item.sub}</span>
+                        </span>
+                        <span className="material-symbols-outlined text-primary">add_circle</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {extraWorkGroups.length > 0 && (
+                  <div>
+                    <p className="px-3 pt-2.5 pb-1 font-label-md text-label-md text-on-surface-variant font-bold tracking-wider uppercase">
+                      EKSTRAOPGAVER
+                    </p>
+                    {extraWorkGroups.map(([projectName, items]) => (
+                      <div key={projectName}>
+                        <p className="px-3 pt-1.5 pb-0.5 font-label-md text-label-md text-on-surface-variant font-semibold">
+                          På {projectName}
+                        </p>
+                        {items.map((item) => (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => addItem(item)}
+                            className="w-full flex items-center justify-between gap-2 bg-surface-container-lowest border-b border-surface-variant last:border-b-0 px-3 py-3 text-left"
+                          >
+                            <span className="block font-body-md text-body-md text-on-surface font-semibold">{item.name}</span>
+                            <span className="material-symbols-outlined text-primary">add_circle</span>
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="p-3.5 font-label-md text-label-md text-on-surface-variant text-center">
+                Alle dine projekter og opgaver er allerede tilføjet.
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setPickerOpen(false)}

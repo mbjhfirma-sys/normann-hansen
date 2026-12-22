@@ -762,8 +762,14 @@ export async function createProject(
   return project;
 }
 
+/**
+ * A carpenter never logs time directly on an Etape that has its own Bloks -
+ * only on a leaf (a Blok, or a plain top-level project with no children).
+ * Time belongs on the specific piece of work, and an Etape with Bloks is
+ * just the grouping node above them.
+ */
 export async function listMyProjects(session: AppSession) {
-  return db
+  const assigned = await db
     .select({
       id: projects.id,
       name: projects.name,
@@ -775,6 +781,24 @@ export async function listMyProjects(session: AppSession) {
     .from(projectAssignments)
     .innerJoin(projects, eq(projectAssignments.projectId, projects.id))
     .where(and(eq(projectAssignments.userId, session.user.id), isNull(projectAssignments.removedAt)));
+
+  if (assigned.length === 0) return assigned;
+
+  const parentIds = await db
+    .selectDistinct({ parentProjectId: projects.parentProjectId })
+    .from(projects)
+    .where(
+      and(
+        isNotNull(projects.parentProjectId),
+        inArray(
+          projects.parentProjectId,
+          assigned.map((p) => p.id)
+        )
+      )
+    );
+  const parentsWithChildren = new Set(parentIds.map((p) => p.parentProjectId));
+
+  return assigned.filter((p) => !parentsWithChildren.has(p.id));
 }
 
 /** Currently-assigned team only (excludes soft-removed rows) - what Overblik's team list/stat card shows. */
