@@ -19,26 +19,35 @@ function parseTag(tag: string | null): { taskId?: number; extraWorkCaseId?: numb
 
 export async function uploadPhotoAction(projectId: number, formData: FormData) {
   const session = await requireSession();
-  const file = formData.get("file") as File | null;
+  const files = formData.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
   const note = formData.get("note") as string | null;
   const { taskId, extraWorkCaseId } = parseTag(formData.get("tag") as string | null);
 
-  if (!file || file.size === 0) {
+  if (files.length === 0) {
     throw new Error("Vælg et billede");
   }
-  if (!isLikelyImageFile(file)) {
-    throw new Error("Kun billedfiler kan uploades her - brug Dokumenter til andre filtyper");
+  for (const file of files) {
+    if (!isLikelyImageFile(file)) {
+      throw new Error("Kun billedfiler kan uploades her - brug Dokumenter til andre filtyper");
+    }
   }
 
-  const { buffer, contentType } = await compressImage(file);
-  const ext = contentType === "image/jpeg" ? "jpg" : (file.name.split(".").pop() ?? "bin");
-  const baseName = file.name.replace(/\.[^./]+$/, "");
-  const blob = await put(`projects/${projectId}/photos/${Date.now()}-${baseName}.${ext}`, buffer, {
-    access: "public",
-    contentType,
-  });
+  // Sequential, not Promise.all: each upload already does its own CPU-bound
+  // compression work, so running several at once just contends for the same
+  // resources instead of actually finishing sooner.
+  for (const [i, file] of files.entries()) {
+    const { buffer, contentType } = await compressImage(file);
+    const ext = contentType === "image/jpeg" ? "jpg" : (file.name.split(".").pop() ?? "bin");
+    const baseName = file.name.replace(/\.[^./]+$/, "");
+    // Index suffix: several same-named files in one batch would otherwise
+    // collide if compression is fast enough to share a Date.now() millisecond.
+    const blob = await put(`projects/${projectId}/photos/${Date.now()}-${i}-${baseName}.${ext}`, buffer, {
+      access: "public",
+      contentType,
+    });
+    await createProjectPhoto(session, projectId, { blobUrl: blob.url, note: note || undefined, taskId, extraWorkCaseId });
+  }
 
-  await createProjectPhoto(session, projectId, { blobUrl: blob.url, note: note || undefined, taskId, extraWorkCaseId });
   revalidatePath(`/mine-projekter/${projectId}/kvalitetssikring`);
   notifyChange();
 }

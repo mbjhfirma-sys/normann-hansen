@@ -47,7 +47,7 @@ export function PhotoGallery({
   const [preview, setPreview] = useState<Photo | null>(null);
   const [filterTag, setFilterTag] = useState("");
   const [filterUploaderId, setFilterUploaderId] = useState("");
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const { showToast } = useToast();
   const fileInputId = `photo-upload-${projectId}`;
 
@@ -85,6 +85,7 @@ export function PhotoGallery({
       <form
         className="flex flex-wrap gap-2 items-center bg-surface-container-lowest border border-surface-variant rounded-xl p-4"
         action={async (formData) => {
+          const count = selectedFiles.length;
           try {
             await onUpload(projectId, formData);
           } catch (err) {
@@ -94,8 +95,8 @@ export function PhotoGallery({
             showToast(err instanceof Error && err.message ? err.message : "Kunne ikke uploade billedet", "error");
             return;
           }
-          setFileName(null);
-          showToast("Billede uploadet");
+          setSelectedFiles([]);
+          showToast(count > 1 ? `${count} billeder uploadet` : "Billede uploadet");
         }}
       >
         <div className="flex flex-col gap-1">
@@ -111,15 +112,22 @@ export function PhotoGallery({
               type="file"
               name="file"
               accept="image/*"
+              multiple
               required
               className="sr-only"
-              onChange={(e) => setFileName(e.target.files?.[0]?.name ?? null)}
+              onChange={(e) => setSelectedFiles(e.target.files ? Array.from(e.target.files).map((f) => f.name) : [])}
             />
             <span className="font-body-md text-body-md text-on-surface-variant truncate max-w-[160px]">
-              {fileName ?? "Ingen fil valgt"}
+              {selectedFiles.length === 0
+                ? "Ingen fil valgt"
+                : selectedFiles.length === 1
+                  ? selectedFiles[0]
+                  : `${selectedFiles.length} billeder valgt`}
             </span>
           </div>
-          <p className="font-label-md text-[11px] text-on-surface-variant/70">Billeder (JPG, PNG, HEIC m.fl.), maks. 25 MB.</p>
+          <p className="font-label-md text-[11px] text-on-surface-variant/70">
+            Billeder (JPG, PNG, HEIC m.fl.), maks. 25 MB hver. Vælg flere ad gangen for at uploade dem samlet.
+          </p>
         </div>
         <Input name="note" placeholder="Note (valgfri)" className="flex-1 min-w-[160px]" />
         {hasTagOptions && (

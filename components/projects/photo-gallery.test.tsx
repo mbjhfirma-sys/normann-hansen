@@ -37,6 +37,20 @@ describe("PhotoGallery upload control", () => {
     expect(screen.getByText("facade.jpg")).toBeInTheDocument();
     expect(screen.queryByText("Ingen fil valgt")).not.toBeInTheDocument();
   });
+
+  it("allows picking several files at once and shows a count instead of a single name", () => {
+    render(<PhotoGallery projectId={1} photos={[]} onUpload={vi.fn()} />);
+    const input = document.getElementById("photo-upload-1") as HTMLInputElement;
+    expect(input).toHaveAttribute("multiple");
+
+    const files = [
+      new File(["x"], "facade.jpg", { type: "image/jpeg" }),
+      new File(["y"], "gavl.jpg", { type: "image/jpeg" }),
+      new File(["z"], "tag.jpg", { type: "image/jpeg" }),
+    ];
+    fireEvent.change(input, { target: { files } });
+    expect(screen.getByText("3 billeder valgt")).toBeInTheDocument();
+  });
 });
 
 describe("PhotoGallery", () => {
