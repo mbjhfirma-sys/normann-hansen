@@ -154,6 +154,14 @@ export default function LoginPage() {
         .nh-login-field-label {
           transition: transform .16s ease, color .16s ease, font-size .16s ease;
         }
+        @keyframes nh-login-autofill-detect {}
+        .nh-login-field input:-webkit-autofill {
+          -webkit-text-fill-color: #191c1d;
+          -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+          box-shadow: 0 0 0 1000px #ffffff inset;
+          transition: background-color 5000s ease-in-out 0s;
+          animation-name: nh-login-autofill-detect;
+        }
         .nh-login-btn {
           background: linear-gradient(135deg, #ED0913, #f6400f);
           transition: transform .15s ease, box-shadow .2s ease, filter .15s ease;
@@ -368,6 +376,9 @@ export default function LoginPage() {
                 onFocus={(e) => focusLabel(e.currentTarget)}
                 onBlur={(e) => blurLabel(e.currentTarget)}
                 onInput={(e) => inputLabel(e.currentTarget)}
+                onAnimationStart={(e) => {
+                  if (e.animationName === "nh-login-autofill-detect") inputLabel(e.currentTarget);
+                }}
               />
             </div>
 
@@ -390,6 +401,9 @@ export default function LoginPage() {
                 onFocus={(e) => focusLabel(e.currentTarget)}
                 onBlur={(e) => blurLabel(e.currentTarget)}
                 onInput={(e) => inputLabel(e.currentTarget)}
+                onAnimationStart={(e) => {
+                  if (e.animationName === "nh-login-autofill-detect") inputLabel(e.currentTarget);
+                }}
               />
               <button
                 type="button"
@@ -478,10 +492,14 @@ export default function LoginPage() {
   );
 }
 
+// The label sits at top-1/2 with a base translateY(-50%) for vertical
+// centering (from the "-translate-y-1/2" Tailwind class); every inline
+// transform set here must keep that -50% term, since el.style.transform
+// fully replaces the class-driven transform rather than composing with it.
 function focusLabel(el: HTMLInputElement) {
   const label = document.getElementById(el.id + "-label");
   if (!label) return;
-  label.style.transform = "translateY(-11px)";
+  label.style.transform = "translateY(calc(-50% - 11px))";
   label.style.fontSize = "11.5px";
   label.style.color = "#ED0913";
 }
@@ -490,7 +508,7 @@ function blurLabel(el: HTMLInputElement) {
   if (el.value) return;
   const label = document.getElementById(el.id + "-label");
   if (!label) return;
-  label.style.transform = "translateY(0)";
+  label.style.transform = "translateY(-50%)";
   label.style.fontSize = "15px";
   label.style.color = "";
 }
@@ -499,7 +517,10 @@ function inputLabel(el: HTMLInputElement) {
   const label = document.getElementById(el.id + "-label");
   if (!label) return;
   if (el.value) {
-    label.style.transform = "translateY(-11px)";
+    label.style.transform = "translateY(calc(-50% - 11px))";
     label.style.fontSize = "11.5px";
+  } else {
+    label.style.transform = "translateY(-50%)";
+    label.style.fontSize = "15px";
   }
 }
